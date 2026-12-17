@@ -147,6 +147,27 @@ pre.code{background:#161616;border-radius:8px;padding:10px;font:12px/1.4 ui-mono
 .sheet input.line{font-size:17px}
 @keyframes f{from{opacity:0}}
 @keyframes u{from{transform:translateY(40px);opacity:.5}}
+.tabs{display:flex;gap:6px;background:#0d0d0d;border:1px solid #262626;border-radius:12px;padding:4px;margin-top:14px}
+.tab{flex:1;background:none;border:0;padding:10px;border-radius:9px;color:var(--muted);font-weight:600;font-size:15px}
+.tab.on{background:var(--acc);color:#fff}
+.lavbox{width:100%;text-align:left;border:0;color:inherit;padding-top:10px;padding-bottom:10px}
+.lavbox b{display:block;font-size:18px;font-weight:600}
+.lavbox .mini{color:#fff;border:1px solid var(--line)}
+.ltitle{margin:18px 2px 12px}
+.ltitle h2{margin:0;font-size:24px}
+.ltitle div{color:var(--muted);margin-top:2px}
+.brk{background:#0d0d0d;border:1px solid #262626;border-radius:12px;padding:4px 14px;margin-top:10px}
+.brk div{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #1c1c1c;font-size:15px}
+.brk div:last-child{border-bottom:0}
+.brk span{color:var(--muted)}
+.brk .tot{font-weight:700;font-size:16px}
+.brk .tot span{color:#fff}
+.sheet .fld{padding:2px 8px 10px}
+.sheet .fld label{display:block;color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.4px;margin-top:8px}
+.sheet .warn{color:#ff8f8f;font-size:13.5px;padding:0 8px}
+.sheet .scroll{max-height:45vh;overflow:auto}
+.sheet button.it small{display:block;color:var(--muted);font-size:13px}
+.sheet button.it.cur{background:#1a0405;outline:1px solid var(--acc)}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#fff;color:#000;padding:10px 16px;border-radius:10px;font-size:14.5px;z-index:60;box-shadow:0 4px 14px #0008;max-width:90vw;text-align:center;animation:f .2s}
 </style>
 </head>
@@ -200,6 +221,8 @@ function load(){
   let s = {};
   try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e) {}
   s.days ||= [];
+  s.lavori ||= [];
+  s.tab ||= 'lavori';
   s.settings = Object.assign({
     nome:'', webhook:'', autoSync:false,
     defOrari: ORARI.filter(o => o.def).map(o => o.k),
@@ -260,12 +283,41 @@ const I = {
 };
 const ic = (n, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${I[n]}</svg>`;
 
+/* ================= LAVORI (cartelle produzione/prodotto) ================= */
+const getLav = id => S.lavori.find(l => l.id === id);
+const lavName = l => l ? ([l.produzione, l.prodotto].filter(Boolean).join(' – ') || 'Senza nome') : 'Nessun lavoro';
+const byDate = (a, b) => a.data.localeCompare(b.data) || a.updated - b.updated;
+const lavDays = id => S.days.filter(d => d.lavoroId === id).sort(byDate);
+function lavRange(days){
+  if (!days.length) return 'nessuna giornata';
+  const a = days[0].data, b = days.at(-1).data;
+  const f = (x, y) => fmtDate(x, y ? {day:'numeric', month:'short', year:'numeric'} : {day:'numeric', month:'short'});
+  return a === b ? f(a, 1) : `${f(a, a.slice(0,4) !== b.slice(0,4))} → ${f(b, 1)}`;
+}
+function newLavoro(produzione, prodotto){
+  const l = {id: uid(), produzione: produzione.trim(), prodotto: (prodotto || '').trim(), created: Date.now(), archiviato: false};
+  S.lavori.push(l); return l;
+}
+function applyLav(d, l){ d.lavoroId = l.id; d.produzione = l.produzione; d.prodotto = l.prodotto; }
+function migrate(){ // giornate create prima dei lavori: raggruppate per nome una sola volta
+  S.days.forEach(d => {
+    if (d.lavoroId && getLav(d.lavoroId)) return;
+    let l = S.lavori.find(x => x._mig && x.produzione === (d.produzione || '') && x.prodotto === (d.prodotto || ''));
+    if (!l) { l = newLavoro(d.produzione || '', d.prodotto || ''); l._mig = true; }
+    applyLav(d, l);
+  });
+  saveNow();
+}
+
 /* ================= MODELLO GIORNATA ================= */
-function newDay(){
-  const last = [...S.days].sort((a, b) => (b.data + b.updated).localeCompare(a.data + a.updated))[0];
+function newDay(lavoroId){
+  const inLav = lavDays(lavoroId);
+  const last = inLav.at(-1) || [...S.days].sort(byDate).at(-1);
+  const l = getLav(lavoroId);
   const d = {
-    id: uid(), data: today(), produzione: last?.produzione || '', prodotto: last?.prodotto || '',
-    ruolo: last?.ruolo || '', loc: last?.loc ? {...last.loc} : {addr:'', lat:null, lng:null},
+    id: uid(), data: inLav.length && inLav.at(-1).data >= today() ? addDays(inLav.at(-1).data, 1) : today(),
+    lavoroId, produzione: l?.produzione || '', prodotto: l?.prodotto || '',
+    ruolo: last?.ruolo || '', loc: inLav.at(-1)?.loc ? {...inLav.at(-1).loc} : {addr:'', lat:null, lng:null},
     orari: {}, custom: [], spese: {}, note: '', updated: Date.now(),
   };
   S.settings.defOrari.forEach(k => d.orari[k] = {on:true, t:''});
@@ -327,23 +379,49 @@ function messaggio(d){
   if (d.note) L.push('', `📝 ${d.note}`);
   return L.join('\n');
 }
-function riepilogoMese(days, label){
-  const L = [`*📊 RIEPILOGO ${label.toUpperCase()}*`];
+const PLUR = {colazione:'Colazioni', pranzo:'Pranzi', cena:'Cene', taxi:'Taxi / NCC', carburante:'Carburante', parcheggio:'Parcheggi', pedaggi:'Pedaggi', bagaglio:'Bagagli extra', altro:'Altro'};
+function totali(days){
+  const t = {giorni: days.length, ore: 0, spese: 0, voci: {}};
+  days.forEach(d => {
+    t.ore += oreLavorate(d) || 0; t.spese += speseTot(d);
+    SPESE.forEach(s => {
+      const x = d.spese[s.k]; if (!x?.on) return;
+      const v = t.voci[s.k] ||= {n: 0, tot: 0, forniti: 0};
+      if (x.fornito) v.forniti++;
+      else if (x.v !== '' && x.v != null) { v.n++; v.tot += num(x.v); }
+    });
+  });
+  return t;
+}
+function speseRighe(t){ // [{l, txt}] una riga per voce, con importi sommati
+  return SPESE.filter(s => t.voci[s.k] && (t.voci[s.k].n || t.voci[s.k].forniti)).map(s => {
+    const v = t.voci[s.k];
+    const parts = [];
+    if (v.n) parts.push(`${eur(v.tot)} (${v.n})`);
+    if (v.forniti) { const f = ['cena', 'colazione'].includes(s.k); parts.push(`${v.forniti} ${v.forniti === 1 ? (f ? 'fornita' : 'fornito') : (f ? 'fornite' : 'forniti')}`); }
+    return {l: PLUR[s.k], txt: parts.join(' + ')};
+  });
+}
+function riepilogo(days, title){
+  const t = totali(days);
+  const unico = new Set(days.map(d => d.lavoroId)).size === 1;
+  const L = [`*📊 RIEPILOGO · ${title}*`];
+  if (days.length) L.push(`📅 ${lavRange(days)}`);
   if (S.settings.nome) L.push(`🙋 ${S.settings.nome}`);
   L.push('');
-  let ore = 0, sp = 0;
   days.forEach(d => {
-    const ol = oreLavorate(d); ore += ol || 0; sp += speseTot(d);
-    L.push(`*${cap(fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'}))}* · ${[d.produzione, d.prodotto].filter(Boolean).join(' – ') || '—'}`);
+    L.push(`*${cap(fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'}))}*${unico ? '' : ' · ' + lavName(getLav(d.lavoroId))}`);
     const parts = [];
     if (T(d,'call') || T(d,'wrap')) parts.push(`${T(d,'call') || '?'}→${T(d,'wrap') || '?'}`);
-    if (ol != null) parts.push(fmtH(ol));
+    const ol = oreLavorate(d); if (ol != null) parts.push(fmtH(ol));
     const pr = d.spese.pranzo, ce = d.spese.cena;
-    if (pr?.on) parts.push(`pranzo ${pr.fornito ? 'fornito' : eur(pr.v)}`);
-    if (ce?.on) parts.push(`cena ${ce.fornito ? 'fornita' : eur(ce.v)}`);
+    if (pr?.on && (pr.fornito || pr.v)) parts.push(`pranzo ${pr.fornito ? 'fornito' : eur(pr.v)}`);
+    if (ce?.on && (ce.fornito || ce.v)) parts.push(`cena ${ce.fornito ? 'fornita' : eur(ce.v)}`);
     if (parts.length) L.push('   ' + parts.join(' · '));
   });
-  L.push('', `*Giornate:* ${days.length}`, `*Ore lavorate:* ${fmtH(ore)}`, `*Spese totali:* ${eur(sp)}`);
+  L.push('', '*TOTALI*', `Giornate: ${t.giorni}`, `Ore lavorate: ${fmtH(t.ore)}`);
+  speseRighe(t).forEach(r => L.push(`• ${r.l}: ${r.txt}`));
+  L.push(`*Totale spese: ${eur(t.spese)}*`);
   return L.join('\n');
 }
 
@@ -371,7 +449,18 @@ function row(d, forCsv){
 }
 function csv(days){
   const q = v => { v = String(v ?? ''); return /[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-  return '\ufeff' + [headers(), ...days.map(d => row(d, true))].map(r => r.map(q).join(';')).join('\r\n');
+  const h = headers(), rows = [h, ...days.map(d => row(d, true))];
+  if (days.length > 1) { // riga finale con le somme
+    const t = totali(days), tot = h.map(() => '');
+    const n = v => v.toFixed(2).replace('.', ',');
+    tot[h.indexOf('Data')] = 'TOTALE';
+    tot[h.indexOf('Giorno')] = `${t.giorni} giornate`;
+    tot[h.indexOf('Ore lavorate')] = fmtH(t.ore);
+    SPESE.forEach(s => { const v = t.voci[s.k]; if (v && (v.n || v.forniti)) tot[h.indexOf(s.l + ' €')] = n(v.tot); });
+    tot[h.indexOf('Totale spese €')] = n(t.spese);
+    rows.push(tot);
+  }
+  return '\ufeff' + rows.map(r => r.map(q).join(';')).join('\r\n');
 }
 function download(name, text, type){
   const a = document.createElement('a');
@@ -421,16 +510,34 @@ function gcalUrl(d){
 
 /* ================= ROUTER ================= */
 let cur = null; // giornata aperta
+let curLav = null; // lavoro aperto
 function route(){
   const h = location.hash;
-  const m = h.match(/^#\/g\/(.+)$/);
-  if (m) { cur = getDay(m[1]); if (!cur) { location.replace('#/'); return; } renderEdit(); }
+  const m = h.match(/^#\/g\/(.+)$/), ml = h.match(/^#\/l\/(.+)$/);
+  curLav = null;
+  if (m) { cur = getDay(m[1]); if (!cur) { backTo('#/'); return; } renderEdit(); }
+  else if (ml) { cur = null; curLav = getLav(ml[1]); if (!curLav) { backTo('#/'); return; } renderLavoro(); }
   else if (h === '#/impostazioni') { cur = null; renderSettings(); }
   else { cur = null; renderList(); }
   window.scrollTo(0, 0);
 }
-window.addEventListener('hashchange', route);
-const go = h => { if (location.hash === h) route(); else location.hash = h; };
+// Pila di navigazione: "indietro" torna alla schermata precedente senza accumulare pagine
+const nh = h => (h === '#/' || h === '#') ? '' : h;
+const stack = [nh(location.hash)];
+let replacing = false;
+window.addEventListener('hashchange', () => {
+  const h = nh(location.hash);
+  if (replacing) stack[stack.length - 1] = h;
+  else if (stack.at(-2) === h) stack.pop();
+  else stack.push(h);
+  replacing = false; route();
+});
+const go = h => { if (nh(location.hash) === nh(h)) route(); else location.hash = h; };
+function backTo(h){
+  if (stack.at(-2) === nh(h)) history.back();
+  else if (nh(location.hash) === nh(h)) route();
+  else { replacing = true; location.replace(h || '#/'); }
+}
 
 /* ================= LISTA ================= */
 function monthDays(){
@@ -439,11 +546,14 @@ function monthDays(){
 function renderList(){
   $('#hdr').innerHTML = `<h1>${ic('film','') .replace('<svg','<svg style="width:22px;height:22px;vertical-align:-4px;color:var(--acc);margin-right:6px"')}Orari <small>Set</small></h1>
     <button class="ib" data-a="settings" aria-label="Impostazioni">${ic('gear')}</button>`;
+  const tabs = `<div class="tabs"><button class="tab ${S.tab === 'lavori' ? 'on' : ''}" data-a="tab" data-t="lavori">Lavori</button><button class="tab ${S.tab === 'mese' ? 'on' : ''}" data-a="tab" data-t="mese">Per mese</button></div>`;
+  $('#bar').innerHTML = `<button class="fab" data-a="new" aria-label="Nuova giornata">${ic('plus')}</button>`;
+  if (S.tab === 'lavori') { $('#app').innerHTML = tabs + lavoriList(); return; }
   const days = monthDays();
   const ore = days.reduce((s, d) => s + (oreLavorate(d) || 0), 0);
   const sp = days.reduce((s, d) => s + speseTot(d), 0);
   const label = S.month === 'all' ? 'tutte le giornate' : monthLabel(S.month);
-  $('#app').innerHTML = `
+  $('#app').innerHTML = tabs + `
     <div class="month">
       <button class="ib" data-a="prevm" aria-label="Mese precedente">${ic('left')}</button>
       <h2>${esc(label)}</h2>
@@ -460,10 +570,49 @@ function renderList(){
       <button class="btn sm ghost" data-a="syncmonth" ${days.length ? '' : 'disabled'}>${ic('sheet')} Google Sheets</button>
       <button class="btn sm ghost" data-a="allmonths">${S.month === 'all' ? 'Mese corrente' : 'Mostra tutte'}</button>
     </div>
-    ${days.length ? days.map(card).join('') : `<div class="empty-st">${ic('alarm')}<div>Nessuna giornata in questo periodo.<br>Tocca <b>+</b> per aggiungerne una.</div></div>`}`;
-  $('#bar').innerHTML = `<button class="fab" data-a="new" aria-label="Nuova giornata">${ic('plus')}</button>`;
+    ${days.length ? days.map(d => card(d)).join('') : `<div class="empty-st">${ic('alarm')}<div>Nessuna giornata in questo periodo.<br>Tocca <b>+</b> per aggiungerne una.</div></div>`}`;
 }
-function card(d){
+function lavCard(l){
+  const days = lavDays(l.id), t = totali(days);
+  const tags = [`<b>${t.giorni}</b> ${t.giorni === 1 ? 'giornata' : 'giornate'}`];
+  if (t.ore) tags.push(`<b>${fmtH(t.ore)}</b>`);
+  if (t.spese) tags.push(`Spese <b>${eur(t.spese)}</b>`);
+  return `<button class="card" data-a="openl" data-id="${l.id}">
+    <div class="d"><span>${esc(lavRange(days))}</span><em>${esc(days.at(-1)?.ruolo || '')}</em></div>
+    <div class="p">${esc(l.produzione || 'Senza produzione')}${l.prodotto ? ` <small>· ${esc(l.prodotto)}</small>` : ''}</div>
+    <div class="t">${tags.map(x => `<span class="tag">${x}</span>`).join('')}</div>
+  </button>`;
+}
+function lavSort(a, b){ const x = lavDays(a.id).at(-1)?.data || '', y = lavDays(b.id).at(-1)?.data || ''; return y.localeCompare(x) || b.created - a.created; }
+function lavoriList(){
+  const att = S.lavori.filter(l => !l.archiviato).sort(lavSort), arch = S.lavori.filter(l => l.archiviato).sort(lavSort);
+  if (!S.lavori.length) return `<div class="empty-st">${ic('film')}<div>Nessun lavoro ancora.<br>Tocca <b>+</b> per creare la prima giornata:<br>ti chiederò produzione e prodotto.</div></div>`;
+  return `<div style="height:14px"></div>${att.map(lavCard).join('') || '<p class="hint">Nessun lavoro attivo.</p>'}
+    ${arch.length ? `<details class="pick" style="margin-top:14px"><summary>Archiviati (${arch.length})</summary>${arch.map(lavCard).join('')}</details>` : ''}`;
+}
+function renderLavoro(){
+  const l = curLav, days = lavDays(l.id), t = totali(days);
+  $('#hdr').innerHTML = `<button class="ib" data-a="home" aria-label="Indietro">${ic('back')}</button>
+    <h1>${esc(l.produzione || 'Lavoro')}</h1>
+    <button class="ib" data-a="lavmore" aria-label="Altre azioni">${ic('dots')}</button>`;
+  const righe = speseRighe(t);
+  $('#app').innerHTML = `
+    <div class="ltitle"><h2>${esc(l.produzione || 'Senza produzione')}</h2><div>${esc(l.prodotto || '')}${l.prodotto ? ' · ' : ''}${esc(lavRange(days))}${l.archiviato ? ' · archiviato' : ''}</div></div>
+    <div class="sumcard">
+      <div><b>${t.giorni}</b><span>Giornate</span></div>
+      <div><b>${fmtH(t.ore)}</b><span>Ore lavorate</span></div>
+      <div><b>${eur(t.spese)}</b><span>Spese</span></div>
+    </div>
+    ${righe.length ? `<div class="brk">${righe.map(r => `<div><span>${esc(r.l)}</span><b>${esc(r.txt)}</b></div>`).join('')}<div class="tot"><span>Totale spese</span><b>${eur(t.spese)}</b></div></div>` : ''}
+    <div class="acts" style="margin-top:12px">
+      <button class="btn sm ghost" data-a="sharelav" ${days.length ? '' : 'disabled'}>${ic('chat')} Invia / TXT</button>
+      <button class="btn sm ghost" data-a="csvlav" ${days.length ? '' : 'disabled'}>${ic('dl')} CSV</button>
+      <button class="btn sm ghost" data-a="synclav" ${days.length ? '' : 'disabled'}>${ic('sheet')} Google Sheets</button>
+    </div>
+    ${days.length ? [...days].reverse().map(d => card(d, true)).join('') : `<div class="empty-st">${ic('alarm')}<div>Nessuna giornata in questo lavoro.<br>Tocca <b>+</b> per aggiungerne una.</div></div>`}`;
+  $('#bar').innerHTML = `<button class="fab" data-a="newin" aria-label="Nuova giornata">${ic('plus')}</button>`;
+}
+function card(d, inLav){
   const ol = oreLavorate(d), sp = speseTot(d);
   const tags = [];
   if (T(d,'partenza_hotel')) tags.push(`Hotel <b>${T(d,'partenza_hotel')}</b>`);
@@ -473,7 +622,7 @@ function card(d){
   if (sp) tags.push(`<b>${eur(sp)}</b>`);
   return `<button class="card" data-a="open" data-id="${d.id}">
     <div class="d"><span>${esc(fmtDate(d.data, {weekday:'short', day:'numeric', month:'short'}))}</span><em>${esc(d.ruolo)}</em></div>
-    <div class="p">${esc(d.produzione || 'Senza produzione')}${d.prodotto ? ` <small>· ${esc(d.prodotto)}</small>` : ''}</div>
+    ${inLav ? '' : `<div class="p">${esc(d.produzione || 'Senza produzione')}${d.prodotto ? ` <small>· ${esc(d.prodotto)}</small>` : ''}</div>`}
     ${d.loc?.addr ? `<div class="l">📍 ${esc(d.loc.addr)}</div>` : ''}
     ${tags.length ? `<div class="t">${tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>` : ''}
   </button>`;
@@ -516,10 +665,11 @@ function renderEdit(){
   }).join('');
 
   $('#app').innerHTML = `
-    <div class="lbl"><span>Produzione</span><span class="req">*</span></div>
-    <input class="line" data-f="produzione" value="${esc(d.produzione)}" list="dl-prod" autocomplete="off">
-    <div class="lbl">Prodotto</div>
-    <input class="line" data-f="prodotto" value="${esc(d.prodotto)}" list="dl-prodotto" autocomplete="off">
+    <div class="lbl"><span>Lavoro · produzione / prodotto</span><span class="req">*</span></div>
+    <button class="box lavbox" data-a="chlav">${ic('film','ic')}
+      <div style="flex:1;min-width:0"><b>${esc(d.produzione || 'Scegli il lavoro')}</b><span class="sub">${esc(d.prodotto || '')}${d.prodotto ? ' · ' : ''}${esc(lavRange(lavDays(d.lavoroId)))}</span></div>
+      <span class="mini">Cambia</span>
+    </button>
     <div class="lbl">Location</div>
     <div class="box loc">
       <div style="flex:1;min-width:0">
@@ -560,7 +710,7 @@ function renderEdit(){
 
     <div class="lbl">Anteprima messaggio</div>
     <pre class="prev" id="prev"></pre>
-    ${datalist('dl-prod', x => x.produzione)}${datalist('dl-prodotto', x => x.prodotto)}${datalist('dl-ruolo', x => x.ruolo)}`;
+    ${datalist('dl-ruolo', x => x.ruolo)}`;
   $('#bar').innerHTML = `<div class="bar"><div class="in">
     <button class="btn" data-a="share">${ic('share')} Invia</button>
     <button class="btn" data-a="gcal">${ic('cal')} Calendar</button>
@@ -614,16 +764,25 @@ document.addEventListener('click', async e => {
   const d = cur;
   switch (a) {
     case 'settings': go('#/impostazioni'); break;
-    case 'back': history.length > 1 ? history.back() : go('#/'); break;
-    case 'new': { const n = newDay(); S.days.push(n); saveNow(); go('#/g/' + n.id); break; }
+    case 'back': if (cur) leaveEditor(); else backTo('#/'); break;
+    case 'home': backTo('#/'); break;
+    case 'tab': S.tab = b.dataset.t; save(); renderList(); break;
+    case 'new': pickLavoro(l => newDayIn(l.id), null, 'In quale lavoro?'); break;
+    case 'newin': newDayIn(curLav.id); break;
     case 'open': go('#/g/' + b.dataset.id); break;
+    case 'openl': go('#/l/' + b.dataset.id); break;
+    case 'sharelav': exportSheet(lavDays(curLav.id), lavName(curLav), slug(lavName(curLav))); break;
+    case 'csvlav': shareFile(`orari-${slug(lavName(curLav))}.csv`, csv(lavDays(curLav.id)), 'text/csv'); break;
+    case 'synclav': syncSheets(lavDays(curLav.id)); break;
+    case 'lavmore': lavMore(curLav); break;
+    case 'chlav': pickLavoro(l => { applyLav(d, l); touch(); renderEditKeep(); }, d.lavoroId, 'Sposta la giornata nel lavoro…'); break;
     case 'prevm': case 'nextm': {
       const base = S.month === 'all' ? today().slice(0,7) : S.month;
       const dt = new Date(base + '-15T12:00'); dt.setMonth(dt.getMonth() + (a === 'prevm' ? -1 : 1));
       S.month = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}`; save(); renderList(); break;
     }
     case 'allmonths': S.month = S.month === 'all' ? today().slice(0,7) : 'all'; save(); renderList(); break;
-    case 'sharemonth': monthSheet(); break;
+    case 'sharemonth': exportSheet(monthDays().reverse(), S.month === 'all' ? 'Tutte le giornate' : cap(monthLabel(S.month)), S.month === 'all' ? 'tutte' : S.month); break;
     case 'csvmonth': shareFile(`orari-${S.month === 'all' ? 'tutti' : S.month}.csv`, csv(monthDays().reverse()), 'text/csv'); break;
     case 'syncmonth': syncSheets(monthDays().reverse()); break;
 
@@ -644,11 +803,11 @@ document.addEventListener('click', async e => {
     case 'share': shareSheet(d); break;
     case 'gcal': window.open(gcalUrl(d), '_blank'); break;
     case 'done': {
-      if (!d.produzione.trim()) { toast('Inserisci la produzione'); $('[data-f=produzione]').focus(); break; }
+      if (!getLav(d.lavoroId)) { toast('Scegli il lavoro'); break; }
       saveNow();
       if (S.settings.autoSync && S.settings.webhook) syncSheets([d], true);
       S.month = d.data.slice(0,7); save();
-      go('#/'); break;
+      leaveEditor(); break;
     }
     case 'more': moreSheet(d); break;
 
@@ -657,7 +816,7 @@ document.addEventListener('click', async e => {
     case 'testsync': syncSheets([], false); break;
     case 'syncall': syncSheets([...S.days].sort((x, y) => x.data.localeCompare(y.data))); break;
     case 'csvall': shareFile('orari-tutti.csv', csv([...S.days].sort((x, y) => x.data.localeCompare(y.data))), 'text/csv'); break;
-    case 'backup': download(`orari-set-backup-${today()}.json`, JSON.stringify({app:'orari-set', v:1, days:S.days, settings:S.settings}, null, 1), 'application/json'); break;
+    case 'backup': download(`orari-set-backup-${today()}.json`, JSON.stringify({app:'orari-set', v:2, lavori:S.lavori, days:S.days, settings:S.settings}, null, 1), 'application/json'); break;
     case 'restore': $('#restoreFile').click(); break;
     case 'resetdef': S.settings.defOrari = ORARI.filter(o => o.def).map(o => o.k); S.settings.defSpese = SPESE.filter(o => o.def).map(o => o.k); saveNow(); toast('Voci predefinite ripristinate'); renderSettings(); break;
   }
@@ -670,8 +829,9 @@ document.addEventListener('change', async e => {
     if (!Array.isArray(j.days)) throw 0;
     const ids = new Set(S.days.map(d => d.id)); let n = 0;
     j.days.forEach(d => { if (ids.has(d.id)) { S.days[S.days.findIndex(x => x.id === d.id)] = d; } else S.days.push(d); n++; });
+    (j.lavori || []).forEach(l => { const i = S.lavori.findIndex(x => x.id === l.id); if (i >= 0) S.lavori[i] = l; else S.lavori.push(l); });
     if (j.settings) Object.assign(S.settings, j.settings);
-    saveNow(); toast(`Ripristinate ${n} giornate`); renderSettings();
+    migrate(); toast(`Ripristinate ${n} giornate`); renderSettings();
   } catch(err) { toast('File di backup non valido'); }
   e.target.value = '';
 });
@@ -731,16 +891,13 @@ function shareSheet(d){
   });
 }
 const slug = s => String(s || 'set').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'set';
-function monthSheet(){
-  const days = monthDays().reverse();
-  const label = S.month === 'all' ? 'tutte le giornate' : monthLabel(S.month);
-  const fname = S.month === 'all' ? 'tutte' : S.month;
-  const riep = riepilogoMese(days, label);
+function exportSheet(days, title, fname){
+  const riep = riepilogo(days, title);
   const det = days.map(messaggio).join('\n\n━━━━━━━━━━━━━━\n\n') + '\n\n━━━━━━━━━━━━━━\n\n' + riep;
-  const bg = sheet(`<h3>${esc(cap(label))} · ${days.length} ${days.length === 1 ? 'giornata' : 'giornate'}</h3>
-    <button class="it" data-close data-x="wa-r">${ic('chat')} WhatsApp · riepilogo breve</button>
+  const bg = sheet(`<h3>${esc(title)} · ${days.length} ${days.length === 1 ? 'giornata' : 'giornate'}</h3>
+    <button class="it" data-close data-x="wa-r">${ic('chat')} WhatsApp · riepilogo con totali</button>
     <button class="it" data-close data-x="wa-d">${ic('chat')} WhatsApp · tutte le giornate in dettaglio</button>
-    <button class="it" data-close data-x="txt-r">${ic('dl')} File .txt · riepilogo breve</button>
+    <button class="it" data-close data-x="txt-r">${ic('dl')} File .txt · riepilogo con totali</button>
     <button class="it" data-close data-x="txt-d">${ic('dl')} File .txt · dettagliato</button>
     <button class="it" data-close data-x="copy">${ic('copy')} Copia riepilogo</button>`);
   bg.addEventListener('click', e => {
@@ -750,6 +907,70 @@ function monthSheet(){
     if (x === 'txt-r') shareFile(`riepilogo-${fname}.txt`, riep, 'text/plain');
     if (x === 'txt-d') shareFile(`orari-${fname}.txt`, det, 'text/plain');
     if (x === 'copy') copy(riep, 'Riepilogo copiato');
+  });
+}
+function newDayIn(lavoroId){ const n = newDay(lavoroId); S.days.push(n); saveNow(); go('#/g/' + n.id); }
+function leaveEditor(){
+  const id = cur?.lavoroId;
+  backTo(getLav(id) ? '#/l/' + id : '#/');
+}
+// Scelta del lavoro: elenco dei lavori esistenti + creazione di uno nuovo (mai uniti in automatico)
+function pickLavoro(cb, currentId, title, excludeId){
+  const list = S.lavori.filter(l => !l.archiviato && l.id !== excludeId).sort(lavSort);
+  const bg = sheet(`<h3>${esc(title)}</h3>
+    <div class="scroll">${list.map(l => { const ds = lavDays(l.id); return `<button class="it ${l.id === currentId ? 'cur' : ''}" data-lid="${l.id}">${ic('film')}<div>${esc(lavName(l))}<small>${ds.length} ${ds.length === 1 ? 'giornata' : 'giornate'} · ${esc(lavRange(ds))}</small></div></button>`; }).join('')
+      || '<p class="hint" style="padding:0 8px">Nessun lavoro: creane uno qui sotto.</p>'}</div>
+    <h3>Nuovo lavoro</h3>
+    <div class="fld"><label>Produzione *</label><input class="line" id="np" list="dl-np" autocomplete="off">
+      <label>Prodotto</label><input class="line" id="nq" list="dl-nq" autocomplete="off"></div>
+    <div class="warn" id="nw"></div>
+    <div class="row"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" id="nc">${ic('plus')} Crea lavoro</button></div>
+    <datalist id="dl-np">${[...new Set(S.lavori.map(l => l.produzione).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
+    <datalist id="dl-nq">${[...new Set(S.lavori.map(l => l.prodotto).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>`);
+  const np = $('#np', bg), nq = $('#nq', bg), nw = $('#nw', bg);
+  const check = () => {
+    const same = S.lavori.filter(l => l.produzione.toLowerCase() === np.value.trim().toLowerCase() && l.prodotto.toLowerCase() === nq.value.trim().toLowerCase());
+    nw.textContent = np.value.trim() && same.length ? `Esiste già un lavoro con questo nome: ne verrà creato uno nuovo separato. Per usare quello esistente toccalo nell'elenco sopra.` : '';
+  };
+  np.oninput = nq.oninput = check;
+  bg.addEventListener('click', e => {
+    const it = e.target.closest('[data-lid]');
+    if (it) { bg.remove(); cb(getLav(it.dataset.lid)); }
+  });
+  $('#nc', bg).onclick = () => {
+    if (!np.value.trim()) { np.focus(); toast('Inserisci la produzione'); return; }
+    const l = newLavoro(np.value, nq.value); saveNow(); bg.remove(); cb(l);
+  };
+  if (!list.length) setTimeout(() => np.focus(), 50);
+}
+function lavMore(l){
+  const n = lavDays(l.id).length;
+  const bg = sheet(`<h3>${esc(lavName(l))}</h3>
+    <button class="it" data-close data-x="ren">${ic('film')} Modifica produzione / prodotto</button>
+    <button class="it" data-close data-x="merge">${ic('dup')} Unisci con un altro lavoro</button>
+    <button class="it" data-close data-x="arch">${ic('check')} ${l.archiviato ? 'Riattiva lavoro' : 'Archivia lavoro (finito)'}</button>
+    <button class="it red" data-close data-x="del">${ic('trash')} Elimina lavoro e ${n} ${n === 1 ? 'giornata' : 'giornate'}</button>`);
+  bg.addEventListener('click', e => {
+    const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
+    if (x === 'ren') {
+      const b2 = sheet(`<h3>Modifica lavoro</h3>
+        <div class="fld"><label>Produzione *</label><input class="line" id="rp" value="${esc(l.produzione)}"><label>Prodotto</label><input class="line" id="rq" value="${esc(l.prodotto)}"></div>
+        <div class="row"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" id="rs">Salva</button></div>`);
+      $('#rs', b2).onclick = () => {
+        const p = $('#rp', b2).value.trim(); if (!p) { toast('Inserisci la produzione'); return; }
+        l.produzione = p; l.prodotto = $('#rq', b2).value.trim();
+        lavDays(l.id).forEach(d => applyLav(d, l)); saveNow(); b2.remove(); renderLavoro(); toast('Lavoro aggiornato');
+      };
+    }
+    if (x === 'merge') pickLavoro(dest => {
+      if (!confirm(`Spostare ${n} ${n === 1 ? 'giornata' : 'giornate'} in "${lavName(dest)}" ed eliminare questo lavoro?`)) return;
+      lavDays(l.id).forEach(d => applyLav(d, dest));
+      S.lavori = S.lavori.filter(y => y.id !== l.id); saveNow(); toast('Lavori uniti'); backTo('#/l/' + dest.id);
+    }, null, 'Unisci in quale lavoro?', l.id);
+    if (x === 'arch') { l.archiviato = !l.archiviato; saveNow(); renderLavoro(); toast(l.archiviato ? 'Lavoro archiviato' : 'Lavoro riattivato'); }
+    if (x === 'del' && confirm(`Eliminare "${lavName(l)}" e ${n} ${n === 1 ? 'giornata' : 'giornate'}? Non si può annullare.`)) {
+      S.days = S.days.filter(d => d.lavoroId !== l.id); S.lavori = S.lavori.filter(y => y.id !== l.id); saveNow(); toast('Lavoro eliminato'); backTo('#/');
+    }
   });
 }
 function moreSheet(d){
@@ -773,7 +994,7 @@ function moreSheet(d){
     }
     if (x === 'txt') shareFile(`orari-${d.data}-${slug(d.produzione)}.txt`, messaggio(d), 'text/plain');
     if (x === 'csv') shareFile(`orari-${d.data}.csv`, csv([d]), 'text/csv');
-    if (x === 'del' && confirm('Eliminare questa giornata?')) { S.days = S.days.filter(y => y.id !== d.id); saveNow(); toast('Giornata eliminata'); go('#/'); }
+    if (x === 'del' && confirm('Eliminare questa giornata?')) { S.days = S.days.filter(y => y.id !== d.id); saveNow(); toast('Giornata eliminata'); cur = null; backTo(getLav(d.lavoroId) ? '#/l/' + d.lavoroId : '#/'); }
   });
 }
 function ask(title, ph, cb){
@@ -876,6 +1097,7 @@ function renderSettings(){
 }
 
 /* ================= AVVIO ================= */
+migrate();
 route();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
