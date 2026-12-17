@@ -419,8 +419,22 @@ function riepilogo(days, title){
     if (ce?.on && (ce.fornito || ce.v)) parts.push(`cena ${ce.fornito ? 'fornita' : eur(ce.v)}`);
     if (parts.length) L.push('   ' + parts.join(' · '));
   });
+  // Spese una per una (con numero progressivo da scrivere sullo scontrino), poi totale per voce
+  const EMO = {colazione:'☕', pranzo:'🍝', cena:'🍽️', taxi:'🚕', carburante:'⛽', parcheggio:'🅿️', pedaggi:'🛣️', bagaglio:'🧳', altro:'🧾'};
+  let nScontr = 0;
+  SPESE.forEach(s => {
+    const voci = days.filter(d => { const x = d.spese[s.k]; return x?.on && (x.fornito || (x.v !== '' && x.v != null)); });
+    if (!voci.length) return;
+    L.push('', `*${EMO[s.k]} ${PLUR[s.k].toUpperCase()}*`);
+    voci.forEach(d => {
+      const x = d.spese[s.k], dt = fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'});
+      if (x.fornito) L.push(`• ${dt} · fornit${['cena', 'colazione'].includes(s.k) ? 'a' : 'o'} dalla produzione`);
+      else L.push(`• ${dt} · ${eur(x.v)} · scontrino n° ${++nScontr}${x.nota ? ` (${x.nota})` : ''}`);
+    });
+    L.push(`Totale ${PLUR[s.k].toLowerCase()}: *${eur(t.voci[s.k].tot)}*`);
+  });
   L.push('', '*TOTALI*', `Giornate: ${t.giorni}`, `Ore lavorate: ${fmtH(t.ore)}`);
-  speseRighe(t).forEach(r => L.push(`• ${r.l}: ${r.txt}`));
+  if (nScontr) L.push(`Scontrini allegati: ${nScontr}`);
   L.push(`*Totale spese: ${eur(t.spese)}*`);
   return L.join('\n');
 }
