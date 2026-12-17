@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cut">
+<title>Orari Set</title>
+<meta name="theme-color" content="#1f1f1f">
+<meta name="description" content="Segna gli orari della giornata di set, pranzo e cena, e inviali o esportali su Google.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{
+  --bg:#262626; --bg2:#1f1f1f; --field:#3a3a3a; --field2:#454545; --line:#5a5a5a;
+  --txt:#f2f2f2; --muted:#a9a9a9; --acc:#ffb020; --acc2:#ff8a00; --ok:#3ecf8e; --bad:#ff5a5a;
+  --r:10px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;overflow-x:hidden;background:var(--bg);color:var(--txt);font:16px/1.4 Roboto,system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--acc)}
+.wrap{max-width:620px;margin:0 auto;padding:0 16px calc(110px + env(safe-area-inset-bottom))}
+header.top{position:sticky;top:0;z-index:10;background:var(--bg2);border-bottom:1px solid #000;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+header.top .in{max-width:620px;margin:0 auto;display:flex;align-items:center;gap:10px}
+header.top h1{font-size:19px;margin:0;flex:1;font-weight:600;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top h1 small{color:var(--acc);font-weight:700}
+.ib{background:none;border:0;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:var(--txt)}
+.ib:active{background:#ffffff1a}
+.ib svg{width:24px;height:24px}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* sezioni stile modulo */
+.lbl{display:flex;justify-content:space-between;align-items:baseline;text-transform:uppercase;color:var(--muted);font-size:14.5px;letter-spacing:.4px;margin:22px 2px 8px}
+.lbl .req{color:var(--bad)}
+.line{width:100%;background:none;border:0;border-bottom:1.5px solid var(--line);padding:6px 2px 8px;font-size:19px;outline:none}
+.line:focus{border-color:var(--acc)}
+.box{background:var(--field);border-radius:4px;display:flex;align-items:center;min-height:58px;padding:0 10px 0 14px;gap:12px;position:relative}
+.box + .box{margin-top:8px}
+.box svg.ic{width:26px;height:26px;flex:none;color:#ddd}
+.box input,.box textarea{flex:1;background:none;border:0;outline:none;font-size:17px;padding:14px 0;min-width:0}
+.box input[type=time]{font-size:19px;letter-spacing:.5px}
+.box input[type=time]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.5}
+.box input[type=date]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.5}
+.box input.empty{color:transparent}
+.box input.empty:focus{color:inherit}
+.box .ph{position:absolute;right:14px;bottom:10px;font-size:12.5px;color:#cfcfcf;letter-spacing:.4px;pointer-events:none;text-transform:uppercase}
+.box .mini{background:none;border:0;color:var(--muted);font-size:12.5px;text-transform:uppercase;letter-spacing:.4px;padding:8px 6px;border-radius:6px;white-space:nowrap}
+.box .mini:active{background:#ffffff1a}
+.box .x{background:none;border:0;color:#ddd;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none}
+.box .x svg{width:22px;height:22px}
+.sub{display:block;font-size:13.5px;color:var(--muted);margin-top:2px}
+.loc{align-items:flex-start;padding-top:12px;padding-bottom:12px}
+.loc textarea{resize:none;padding:0;font-size:17px;line-height:1.3;min-height:46px}
+.locbtns{justify-content:flex-start}
+.locbtns .ib{width:46px;height:46px}
+
+/* chip selezionabili */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
+.chip{border:1.5px solid var(--line);background:transparent;border-radius:999px;padding:7px 12px;font-size:14px;color:#ddd;display:inline-flex;align-items:center;gap:6px}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#1a1a1a;font-weight:600}
+.chip.add{border-style:dashed;color:var(--acc);border-color:var(--acc)}
+.chip svg{width:15px;height:15px}
+.hint{color:var(--muted);font-size:13px;margin:2px 2px 8px}
+details.pick{background:#2f2f2f;border-radius:8px;padding:0 12px;margin-bottom:4px}
+details.pick summary{list-style:none;padding:11px 0;color:var(--acc);font-size:14.5px;display:flex;align-items:center;gap:8px}
+details.pick summary svg{width:18px;height:18px}
+details.pick summary::-webkit-details-marker{display:none}
+details.pick[open] summary{border-bottom:1px solid #444;margin-bottom:10px}
+details.pick .chips{padding-bottom:12px}
+
+.rowlbl{display:flex;align-items:center;justify-content:space-between;text-transform:uppercase;color:var(--muted);font-size:14.5px;letter-spacing:.4px;margin:16px 2px 8px}
+.rowlbl .del{background:none;border:0;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+.info{margin-top:6px!important;min-height:46px}
+.info input{font-size:15px;padding:10px 0}
+
+.money input{font-size:19px}
+.money .cur{color:#ddd;font-size:19px}
+.sw{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;white-space:nowrap}
+.sw input{width:18px;height:18px;accent-color:var(--acc);margin:0}
+.box.dis input[type=number]{opacity:.35}
+
+.calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:18px}
+.stat{background:#1c1c1c;border:1px solid #3b3b3b;border-radius:var(--r);padding:10px 12px}
+.stat b{display:block;font-size:21px;color:var(--acc)}
+.stat span{font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
+
+pre.prev{white-space:pre-wrap;overflow-wrap:anywhere;background:#1a1a1a;border:1px solid #3b3b3b;border-radius:var(--r);padding:12px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;margin:0 0 6px;color:#ddd}
+
+/* barra azioni in basso */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bg2);border-top:1px solid #000;padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.bar .in{max-width:620px;margin:0 auto;display:flex;gap:8px}
+.btn{border:0;border-radius:var(--r);padding:12px 14px;background:var(--field2);font-weight:600;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:1}
+.btn svg{width:20px;height:20px}
+.btn.pri{background:var(--acc);color:#1a1a1a}
+.btn.ghost{background:transparent;border:1.5px solid var(--line)}
+.btn.danger{background:transparent;border:1.5px solid #7a3434;color:#ff8f8f}
+.btn:active{filter:brightness(1.15)}
+.btn.sm{flex:none;padding:9px 12px;font-size:14px}
+
+/* lista */
+.month{display:flex;align-items:center;gap:6px;margin:16px 0 10px}
+.month h2{flex:1;text-align:center;margin:0;font-size:18px;font-weight:600;text-transform:capitalize}
+.sumcard{background:linear-gradient(135deg,#3a2a10,#2b2b2b);border:1px solid #5a4320;border-radius:14px;padding:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}
+.sumcard b{display:block;font-size:21px;color:var(--acc)}
+.sumcard span{font-size:12px;color:#d8c7a6;text-transform:uppercase;letter-spacing:.3px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 14px}
+.acts .btn{flex:1 1 140px}
+.card{display:block;width:100%;text-align:left;background:var(--field);border:0;border-radius:12px;padding:12px 14px;margin-bottom:10px;position:relative}
+.card:active{background:var(--field2)}
+.card .d{display:flex;justify-content:space-between;gap:8px;color:var(--acc);font-weight:600;font-size:14.5px;text-transform:capitalize}
+.card .d em{font-style:normal;color:var(--muted);font-weight:400;text-transform:none}
+.card .p{font-size:18px;margin:3px 0 2px;font-weight:600}
+.card .p small{font-weight:400;color:#ccc}
+.card .l{color:var(--muted);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .t{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.tag{background:#2a2a2a;border-radius:6px;padding:3px 8px;font-size:13px;color:#ddd}
+.tag b{color:var(--acc);font-weight:600}
+.empty-st{text-align:center;color:var(--muted);padding:40px 10px}
+.empty-st svg{width:64px;height:64px;color:#555;margin-bottom:10px}
+.fab{position:fixed;right:max(18px,calc(50% - 292px));bottom:calc(22px + env(safe-area-inset-bottom));z-index:20;width:62px;height:62px;border-radius:18px;border:0;background:var(--acc);color:#1a1a1a;display:grid;place-items:center;box-shadow:0 6px 18px #0008}
+.fab svg{width:30px;height:30px;stroke-width:2.6}
+
+/* impostazioni */
+.card2{background:var(--field);border-radius:12px;padding:14px;margin-top:12px}
+.card2 h3{margin:0 0 6px;font-size:16px}
+.card2 p{margin:6px 0;color:#ccc;font-size:14px}
+.card2 ol{padding-left:20px;margin:8px 0;color:#ccc;font-size:14px}
+.card2 ol li{margin:4px 0}
+.card2 .box{background:#2c2c2c}
+pre.code{background:#161616;border-radius:8px;padding:10px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;overflow:auto;max-height:240px;color:#cfe;margin:8px 0}
+.chk{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+
+/* foglio azioni */
+.sheet-bg{position:fixed;inset:0;background:#000a;z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:f .15s}
+.sheet{background:#2b2b2b;width:100%;max-width:620px;border-radius:18px 18px 0 0;padding:8px 12px calc(16px + env(safe-area-inset-bottom));animation:u .2s}
+.sheet h3{margin:10px 8px 6px;font-size:15px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;font-weight:500}
+.sheet button.it{display:flex;align-items:center;gap:14px;width:100%;background:none;border:0;padding:14px 10px;border-radius:10px;font-size:16.5px;text-align:left}
+.sheet button.it:active{background:#ffffff14}
+.sheet button.it svg{width:24px;height:24px;color:var(--acc)}
+.sheet button.it.red,.sheet button.it.red svg{color:#ff8f8f}
+.sheet .row{display:flex;gap:8px;padding:8px}
+.sheet input.line{font-size:17px}
+@keyframes f{from{opacity:0}}
+@keyframes u{from{transform:translateY(40px);opacity:.5}}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#f2f2f2;color:#111;padding:10px 16px;border-radius:10px;font-size:14.5px;z-index:60;box-shadow:0 4px 14px #0008;max-width:90vw;text-align:center;animation:f .2s}
+</style>
+</head>
+<body>
+<header class="top"><div class="in" id="hdr"></div></header>
+<main class="wrap" id="app"></main>
+<div id="bar"></div>
+
+<script>
+'use strict';
+/* ================= CATALOGHI VOCI ================= */
+// Voci orario selezionabili, nell'ordine in cui compaiono nel messaggio.
+// def: attiva di default su una giornata nuova. info: campo di testo aggiuntivo (es. numero volo).
+const ORARI = [
+  {k:'partenza_casa',   l:'Partenza casa'},
+  {k:'arrivo_aeroporto',l:'Arrivo aeroporto'},
+  {k:'volo_andata',     l:'Volo andata', info:'N° volo / tratta (es. AZ1580 FCO→CAG)'},
+  {k:'arrivo_hotel',    l:'Arrivo hotel'},
+  {k:'partenza_hotel',  l:'Partenza hotel', def:true},
+  {k:'partenza_mp',     l:'Partenza Movie People', def:true},
+  {k:'arrivo_set',      l:'Arrivo sul set'},
+  {k:'call',            l:'Call time', def:true},
+  {k:'pausa1',          l:'Pausa 1', def:true},
+  {k:'fine_pausa1',     l:'Fine pausa 1', def:true},
+  {k:'pausa2',          l:'Pausa 2'},
+  {k:'fine_pausa2',     l:'Fine pausa 2'},
+  {k:'wrap',            l:'Wrap time', def:true},
+  {k:'arrivo_mp',       l:'Arrivo Movie People', def:true},
+  {k:'ritorno_hotel',   l:'Ritorno hotel', def:true},
+  {k:'checkout',        l:'Check-out hotel'},
+  {k:'volo_ritorno',    l:'Volo ritorno', info:'N° volo / tratta (es. AZ1581 CAG→FCO)'},
+  {k:'arrivo_casa',     l:'Arrivo casa'},
+];
+const SPESE = [
+  {k:'colazione', l:'Colazione', meal:true},
+  {k:'pranzo',    l:'Pranzo', meal:true, def:true},
+  {k:'cena',      l:'Cena', meal:true, def:true},
+  {k:'taxi',      l:'Taxi / NCC'},
+  {k:'carburante',l:'Carburante'},
+  {k:'parcheggio',l:'Parcheggio'},
+  {k:'pedaggi',   l:'Pedaggi'},
+  {k:'bagaglio',  l:'Bagaglio extra'},
+  {k:'altro',     l:'Altro'},
+];
+const OK = Object.fromEntries(ORARI.map(o => [o.k, o]));
+
+/* ================= STATO ================= */
+const KEY = 'orari-set-v1';
+const S = load();
+function load(){
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e) {}
+  s.days ||= [];
+  s.settings = Object.assign({
+    nome:'', webhook:'', autoSync:false,
+    defOrari: ORARI.filter(o => o.def).map(o => o.k),
+    defSpese: SPESE.filter(o => o.def).map(o => o.k),
+  }, s.settings || {});
+  s.month ||= today().slice(0,7);
+  return s;
+}
+let saveT;
+function save(){ clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
+function saveNow(){ clearTimeout(saveT); localStorage.setItem(KEY, JSON.stringify(S)); }
+window.addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => document.hidden && saveNow());
+
+/* ================= UTIL ================= */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+function today(){ const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function addDays(iso, n){ const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
+const toMin = t => t ? (+t.slice(0,2)) * 60 + (+t.slice(3,5)) : null;
+function span(a, b){ const x = toMin(a), y = toMin(b); if (x == null || y == null) return null; let d = y - x; if (d < 0) d += 1440; return d; }
+const fmtH = m => m == null ? '—' : `${Math.floor(m/60)}h${String(m%60).padStart(2,'0')}`;
+const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
+const eur = v => '€ ' + num(v).toLocaleString('it-IT', {minimumFractionDigits:2, maximumFractionDigits:2});
+const fmtDate = (d, o = {weekday:'long', day:'numeric', month:'long', year:'numeric'}) => d ? new Date(d + 'T12:00').toLocaleDateString('it-IT', o) : '';
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+const monthLabel = ym => new Date(ym + '-15T12:00').toLocaleDateString('it-IT', {month:'long', year:'numeric'});
+const mapsUrl = l => l?.lat ? `https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}` : (l?.addr ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.addr)}` : '');
+function toast(msg, ms = 2200){ document.querySelectorAll('.toast').forEach(t => t.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+
+const I = {
+  back:'<path d="M15 18l-6-6 6-6"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  alarm:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3 2 6M22 6l-3-3"/>',
+  cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>',
+  target:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+  pin:'<path d="M12 21s-6-5.6-6-11a6 6 0 1 1 12 0c0 5.4-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/><path d="M7 22h10"/>',
+  map:'<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
+  xc:'<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  dots:'<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>',
+  copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  trash:'<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  dl:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+  up:'<path d="M12 21V9M7 14l5-5 5 5M5 3h14"/>',
+  sheet:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>',
+  chat:'<path d="M21 12a8.5 8.5 0 0 1-12.6 7.4L3 21l1.6-5.2A8.5 8.5 0 1 1 21 12z"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  eur:'<path d="M17 6.5A7 7 0 1 0 17 17.5M4 10h9M4 14h9"/>',
+  film:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/>',
+  now:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  dup:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11M14.5 11.5v6M11.5 14.5h6"/>',
+  left:'<path d="M15 18l-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
+};
+const ic = (n, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${I[n]}</svg>`;
+
+/* ================= MODELLO GIORNATA ================= */
+function newDay(){
+  const last = [...S.days].sort((a, b) => (b.data + b.updated).localeCompare(a.data + a.updated))[0];
+  const d = {
+    id: uid(), data: today(), produzione: last?.produzione || '', prodotto: last?.prodotto || '',
+    ruolo: last?.ruolo || '', loc: last?.loc ? {...last.loc} : {addr:'', lat:null, lng:null},
+    orari: {}, custom: [], spese: {}, note: '', updated: Date.now(),
+  };
+  S.settings.defOrari.forEach(k => d.orari[k] = {on:true, t:''});
+  S.settings.defSpese.forEach(k => d.spese[k] = {on:true, v:'', nota:'', fornito:false});
+  return d;
+}
+const getDay = id => S.days.find(d => d.id === id);
+const T = (d, k) => d.orari[k]?.on ? (d.orari[k].t || '') : '';
+function oreLavorate(d){
+  let m = span(T(d,'call'), T(d,'wrap'));
+  if (m == null) return null;
+  const p1 = span(T(d,'pausa1'), T(d,'fine_pausa1')), p2 = span(T(d,'pausa2'), T(d,'fine_pausa2'));
+  return m - (p1 || 0) - (p2 || 0);
+}
+function giornataTot(d){
+  const a = T(d,'partenza_hotel') || T(d,'partenza_mp') || T(d,'call');
+  const b = T(d,'ritorno_hotel') || T(d,'arrivo_mp') || T(d,'wrap');
+  if (a === T(d,'call') && b === T(d,'wrap')) return null;
+  return span(a, b);
+}
+const pause = d => (span(T(d,'pausa1'), T(d,'fine_pausa1')) || 0) + (span(T(d,'pausa2'), T(d,'fine_pausa2')) || 0);
+const speseTot = d => SPESE.reduce((s, o) => { const x = d.spese[o.k]; return s + (x?.on && !x.fornito ? num(x.v) : 0); }, 0);
+function orariList(d){ // [{l, t, info}] voci attive con orario, nell'ordine
+  const out = [];
+  ORARI.forEach(o => { const x = d.orari[o.k]; if (x?.on && (x.t || x.info)) out.push({l:o.l, t:x.t, info:x.info}); });
+  d.custom.forEach(c => { if (c.t || c.info) out.push({l:c.l, t:c.t, info:c.info}); });
+  return out;
+}
+
+/* ================= MESSAGGIO ================= */
+function messaggio(d){
+  const L = [];
+  const titolo = [d.produzione, d.prodotto].filter(Boolean).join(' – ');
+  L.push(`🎬 ${titolo || 'Giornata di set'}`);
+  L.push(`📅 ${cap(fmtDate(d.data))}`);
+  if (d.loc?.addr || d.loc?.lat) {
+    L.push(`📍 ${d.loc.addr || `${d.loc.lat}, ${d.loc.lng}`}`);
+    L.push(`🗺️ ${mapsUrl(d.loc)}`);
+  }
+  if (d.ruolo) L.push(`👤 ${d.ruolo}`);
+  if (S.settings.nome) L.push(`🙋 ${S.settings.nome}`);
+  const o = orariList(d);
+  if (o.length) {
+    L.push('', '🕐 ORARI');
+    o.forEach(x => L.push(`• ${x.l}: ${x.t || '—'}${x.info ? ` (${x.info})` : ''}`));
+  }
+  const ol = oreLavorate(d), gt = giornataTot(d);
+  if (ol != null || gt != null) {
+    L.push('');
+    if (ol != null) L.push(`⏱️ Ore lavorate: ${fmtH(ol)}${pause(d) ? ` (pause escluse: ${fmtH(pause(d))})` : ''}`);
+    if (gt != null) L.push(`🚐 Giornata totale (hotel→hotel): ${fmtH(gt)}`);
+  }
+  const sp = SPESE.filter(s => d.spese[s.k]?.on && (d.spese[s.k].v || d.spese[s.k].fornito || d.spese[s.k].nota));
+  if (sp.length) {
+    L.push('', '💶 SPESE');
+    sp.forEach(s => { const x = d.spese[s.k]; L.push(`• ${s.l}: ${x.fornito ? 'fornito dalla produzione' : eur(x.v)}${x.nota ? ` (${x.nota})` : ''}`); });
+    L.push(`Totale: ${eur(speseTot(d))}`);
+  }
+  if (d.note) L.push('', `📝 ${d.note}`);
+  return L.join('\n');
+}
+function riepilogoMese(days, label){
+  const L = [`📊 RIEPILOGO ${label.toUpperCase()}`];
+  if (S.settings.nome) L.push(`🙋 ${S.settings.nome}`);
+  L.push('');
+  let ore = 0, sp = 0;
+  days.forEach(d => {
+    const ol = oreLavorate(d); ore += ol || 0; sp += speseTot(d);
+    L.push(`${cap(fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'}))} · ${[d.produzione, d.prodotto].filter(Boolean).join(' – ') || '—'}`);
+    const parts = [];
+    if (T(d,'call') || T(d,'wrap')) parts.push(`${T(d,'call') || '?'}→${T(d,'wrap') || '?'}`);
+    if (ol != null) parts.push(fmtH(ol));
+    const pr = d.spese.pranzo, ce = d.spese.cena;
+    if (pr?.on) parts.push(`pranzo ${pr.fornito ? 'fornito' : eur(pr.v)}`);
+    if (ce?.on) parts.push(`cena ${ce.fornito ? 'fornita' : eur(ce.v)}`);
+    if (parts.length) L.push('   ' + parts.join(' · '));
+  });
+  L.push('', `Giornate: ${days.length}`, `Ore lavorate: ${fmtH(ore)}`, `Spese totali: ${eur(sp)}`);
+  return L.join('\n');
+}
+
+/* ================= TABELLA (CSV / Google Sheets) ================= */
+function headers(){
+  const h = ['ID', 'Data', 'Giorno', 'Produzione', 'Prodotto', 'Ruolo', 'Location', 'Coordinate'];
+  ORARI.forEach(o => { h.push(o.l); if (o.info) h.push(o.l + ' (dettagli)'); });
+  h.push('Altri orari', 'Ore lavorate', 'Pause', 'Giornata totale');
+  SPESE.forEach(s => h.push(s.l + ' €'));
+  h.push('Totale spese €', 'Note spese', 'Note', 'Aggiornato');
+  return h;
+}
+function row(d, forCsv){
+  const n = v => forCsv ? num(v).toFixed(2).replace('.', ',') : Math.round(num(v) * 100) / 100;
+  const r = [d.id, d.data, cap(fmtDate(d.data, {weekday:'long'})), d.produzione, d.prodotto, d.ruolo, d.loc?.addr || '', d.loc?.lat ? `${d.loc.lat}, ${d.loc.lng}` : ''];
+  ORARI.forEach(o => { r.push(T(d, o.k)); if (o.info) r.push(d.orari[o.k]?.on ? (d.orari[o.k].info || '') : ''); });
+  r.push(d.custom.filter(c => c.t || c.info).map(c => `${c.l} ${c.t}${c.info ? ' ' + c.info : ''}`).join(' | '));
+  const ol = oreLavorate(d), gt = giornataTot(d);
+  r.push(ol == null ? '' : fmtH(ol), pause(d) ? fmtH(pause(d)) : '', gt == null ? '' : fmtH(gt));
+  SPESE.forEach(s => { const x = d.spese[s.k]; r.push(!x?.on ? '' : x.fornito ? 'fornito' : (x.v === '' ? '' : n(x.v))); });
+  r.push(n(speseTot(d)));
+  r.push(SPESE.filter(s => d.spese[s.k]?.on && d.spese[s.k].nota).map(s => `${s.l}: ${d.spese[s.k].nota}`).join(' | '));
+  r.push(d.note, new Date(d.updated).toLocaleString('it-IT'));
+  return r;
+}
+function csv(days){
+  const q = v => { v = String(v ?? ''); return /[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+  return '\ufeff' + [headers(), ...days.map(d => row(d, true))].map(r => r.map(q).join(';')).join('\r\n');
+}
+function download(name, text, type){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type}));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function shareFile(name, text, type){
+  try {
+    const f = new File([text], name, {type});
+    if (navigator.canShare?.({files:[f]})) { await navigator.share({files:[f], title:name}); return; }
+  } catch(e) { if (e.name === 'AbortError') return; }
+  download(name, text, type);
+}
+async function syncSheets(days, quiet){
+  const url = S.settings.webhook.trim();
+  if (!url) { if (!quiet) { toast('Imposta prima il collegamento a Google Sheets'); location.hash = '#/impostazioni'; } return false; }
+  const body = JSON.stringify({headers: headers(), rows: days.map(d => row(d, false))});
+  try {
+    const r = await fetch(url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body});
+    const j = await r.json().catch(() => ({}));
+    if (j.ok === false) throw new Error(j.error || 'errore');
+    toast(days.length ? `✅ Salvato su Google Sheets (${days.length} ${days.length === 1 ? 'giornata' : 'giornate'})` : '✅ Collegamento riuscito: controlla il foglio "Orari"', 3000);
+    return true;
+  } catch(e) {
+    // Fallback senza lettura della risposta (alcuni browser bloccano il redirect di Google)
+    try {
+      await fetch(url, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body});
+      toast(days.length ? '📤 Inviato a Google Sheets' : '📤 Richiesta inviata: controlla il foglio "Orari"', 3000); return true;
+    } catch(e2) { toast('❌ Invio a Google Sheets non riuscito: sei online?', 3500); return false; }
+  }
+}
+function gcalUrl(d){
+  const ts = ORARI.map(o => T(d, o.k)).filter(Boolean);
+  const first = T(d,'partenza_hotel') || T(d,'partenza_mp') || T(d,'call') || ts[0];
+  const last = T(d,'ritorno_hotel') || T(d,'arrivo_mp') || T(d,'wrap') || ts[ts.length - 1];
+  const ymd = d.data.replace(/-/g, '');
+  let dates;
+  if (first) {
+    const end = last || first;
+    const endDay = toMin(end) < toMin(first) ? addDays(d.data, 1).replace(/-/g, '') : ymd;
+    dates = `${ymd}T${first.replace(':', '')}00/${endDay}T${end.replace(':', '')}00`;
+  } else dates = `${ymd}/${addDays(d.data, 1).replace(/-/g, '')}`;
+  const p = new URLSearchParams({action:'TEMPLATE', text:`🎬 ${[d.produzione, d.prodotto].filter(Boolean).join(' – ') || 'Set'}`, dates, details: messaggio(d), location: d.loc?.addr || (d.loc?.lat ? `${d.loc.lat},${d.loc.lng}` : '')});
+  return 'https://calendar.google.com/calendar/render?' + p.toString();
+}
+
+/* ================= ROUTER ================= */
+let cur = null; // giornata aperta
+function route(){
+  const h = location.hash;
+  const m = h.match(/^#\/g\/(.+)$/);
+  if (m) { cur = getDay(m[1]); if (!cur) { location.replace('#/'); return; } renderEdit(); }
+  else if (h === '#/impostazioni') { cur = null; renderSettings(); }
+  else { cur = null; renderList(); }
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+const go = h => { if (location.hash === h) route(); else location.hash = h; };
+
+/* ================= LISTA ================= */
+function monthDays(){
+  return S.days.filter(d => S.month === 'all' || d.data.startsWith(S.month)).sort((a, b) => b.data.localeCompare(a.data) || b.updated - a.updated);
+}
+function renderList(){
+  $('#hdr').innerHTML = `<h1>${ic('film','') .replace('<svg','<svg style="width:22px;height:22px;vertical-align:-4px;color:var(--acc);margin-right:6px"')}Orari <small>Set</small></h1>
+    <button class="ib" data-a="settings" aria-label="Impostazioni">${ic('gear')}</button>`;
+  const days = monthDays();
+  const ore = days.reduce((s, d) => s + (oreLavorate(d) || 0), 0);
+  const sp = days.reduce((s, d) => s + speseTot(d), 0);
+  const label = S.month === 'all' ? 'tutte le giornate' : monthLabel(S.month);
+  $('#app').innerHTML = `
+    <div class="month">
+      <button class="ib" data-a="prevm" aria-label="Mese precedente">${ic('left')}</button>
+      <h2>${esc(label)}</h2>
+      <button class="ib" data-a="nextm" aria-label="Mese successivo">${ic('right')}</button>
+    </div>
+    <div class="sumcard">
+      <div><b>${days.length}</b><span>Giornate</span></div>
+      <div><b>${fmtH(ore)}</b><span>Ore lavorate</span></div>
+      <div><b>${eur(sp)}</b><span>Spese</span></div>
+    </div>
+    <div class="acts">
+      <button class="btn sm ghost" data-a="sharemonth" ${days.length ? '' : 'disabled'}>${ic('share')} Riepilogo</button>
+      <button class="btn sm ghost" data-a="csvmonth" ${days.length ? '' : 'disabled'}>${ic('dl')} CSV</button>
+      <button class="btn sm ghost" data-a="syncmonth" ${days.length ? '' : 'disabled'}>${ic('sheet')} Google Sheets</button>
+      <button class="btn sm ghost" data-a="allmonths">${S.month === 'all' ? 'Mese corrente' : 'Mostra tutte'}</button>
+    </div>
+    ${days.length ? days.map(card).join('') : `<div class="empty-st">${ic('alarm')}<div>Nessuna giornata in questo periodo.<br>Tocca <b>+</b> per aggiungerne una.</div></div>`}`;
+  $('#bar').innerHTML = `<button class="fab" data-a="new" aria-label="Nuova giornata">${ic('plus')}</button>`;
+}
+function card(d){
+  const ol = oreLavorate(d), sp = speseTot(d);
+  const tags = [];
+  if (T(d,'partenza_hotel')) tags.push(`Hotel <b>${T(d,'partenza_hotel')}</b>`);
+  if (T(d,'call')) tags.push(`Call <b>${T(d,'call')}</b>`);
+  if (T(d,'wrap')) tags.push(`Wrap <b>${T(d,'wrap')}</b>`);
+  if (ol != null) tags.push(`<b>${fmtH(ol)}</b>`);
+  if (sp) tags.push(`<b>${eur(sp)}</b>`);
+  return `<button class="card" data-a="open" data-id="${d.id}">
+    <div class="d"><span>${esc(fmtDate(d.data, {weekday:'short', day:'numeric', month:'short'}))}</span><em>${esc(d.ruolo)}</em></div>
+    <div class="p">${esc(d.produzione || 'Senza produzione')}${d.prodotto ? ` <small>· ${esc(d.prodotto)}</small>` : ''}</div>
+    ${d.loc?.addr ? `<div class="l">📍 ${esc(d.loc.addr)}</div>` : ''}
+    ${tags.length ? `<div class="t">${tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>` : ''}
+  </button>`;
+}
+
+/* ================= EDITOR ================= */
+function datalist(id, field){
+  const vals = [...new Set(S.days.map(d => field(d)).filter(Boolean))].slice(0, 40);
+  return `<datalist id="${id}">${vals.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+}
+function timeBox(path, val, placeholder = 'Orario'){
+  return `<div class="box">${ic('alarm','ic')}
+    <input type="time" data-f="${path}" value="${esc(val)}" class="${val ? '' : 'empty'}" aria-label="${esc(placeholder)}">
+    ${val ? `<button class="x" data-a="cleart" data-f="${path}" aria-label="Cancella">${ic('xc')}</button>` : `<button class="mini" data-a="now" data-f="${path}">Adesso</button>`}
+  </div>`;
+}
+function renderEdit(){
+  const d = cur;
+  $('#hdr').innerHTML = `<button class="ib" data-a="back" aria-label="Indietro">${ic('back')}</button>
+    <h1>${esc(cap(fmtDate(d.data, {weekday:'short', day:'numeric', month:'long'})) || 'Giornata')}</h1>
+    <button class="ib" data-a="more" aria-label="Altre azioni">${ic('dots')}</button>`;
+  const allOrari = ORARI.map(o => `<button class="chip ${d.orari[o.k]?.on ? 'on' : ''}" data-a="togo" data-k="${o.k}">${d.orari[o.k]?.on ? ic('check') : ''}${esc(o.l)}</button>`).join('');
+  const allSpese = SPESE.map(s => `<button class="chip ${d.spese[s.k]?.on ? 'on' : ''}" data-a="togs" data-k="${s.k}">${d.spese[s.k]?.on ? ic('check') : ''}${esc(s.l)}</button>`).join('');
+  const orariHtml = ORARI.filter(o => d.orari[o.k]?.on).map(o => {
+    const x = d.orari[o.k];
+    return `<div class="rowlbl"><span>${esc(o.l)}</span><button class="del" data-a="togo" data-k="${o.k}">Rimuovi</button></div>
+      ${timeBox(`orari.${o.k}.t`, x.t, o.l)}
+      ${o.info ? `<div class="box info"><input data-f="orari.${o.k}.info" value="${esc(x.info || '')}" placeholder="${esc(o.info)}"></div>` : ''}`;
+  }).join('') + d.custom.map((c, i) => `<div class="rowlbl"><span>${esc(c.l)}</span><button class="del" data-a="delc" data-i="${i}">Rimuovi</button></div>
+      ${timeBox(`custom.${i}.t`, c.t, c.l)}
+      <div class="box info"><input data-f="custom.${i}.info" value="${esc(c.info || '')}" placeholder="Dettagli (facoltativo)"></div>`).join('');
+  const speseHtml = SPESE.filter(s => d.spese[s.k]?.on).map(s => {
+    const x = d.spese[s.k];
+    return `<div class="rowlbl"><span>${esc(s.l)}</span><button class="del" data-a="togs" data-k="${s.k}">Rimuovi</button></div>
+      <div class="box money ${x.fornito ? 'dis' : ''}">${ic('eur','ic')}
+        <input type="number" inputmode="decimal" step="0.01" min="0" data-f="spese.${s.k}.v" value="${esc(x.v)}" placeholder="0,00" ${x.fornito ? 'disabled' : ''}>
+        ${s.meal ? `<label class="sw"><input type="checkbox" data-f="spese.${s.k}.fornito" ${x.fornito ? 'checked' : ''}>Fornito</label>` : ''}
+      </div>
+      <div class="box info"><input data-f="spese.${s.k}.nota" value="${esc(x.nota || '')}" placeholder="Nota (es. ristorante, scontrino n°…)"></div>`;
+  }).join('');
+
+  $('#app').innerHTML = `
+    <div class="lbl"><span>Produzione</span><span class="req">*</span></div>
+    <input class="line" data-f="produzione" value="${esc(d.produzione)}" list="dl-prod" autocomplete="off">
+    <div class="lbl">Prodotto</div>
+    <input class="line" data-f="prodotto" value="${esc(d.prodotto)}" list="dl-prodotto" autocomplete="off">
+    <div class="lbl">Location</div>
+    <div class="box loc">
+      <div style="flex:1;min-width:0">
+        <textarea data-f="loc.addr" rows="2" placeholder="Indirizzo del set">${esc(d.loc?.addr)}</textarea>
+        ${d.loc?.lat ? `<span class="sub">${d.loc.lat}, ${d.loc.lng}</span>` : ''}
+      </div>
+      ${d.loc?.addr || d.loc?.lat ? `<button class="x" data-a="clearloc" aria-label="Cancella location">${ic('xc')}</button>` : ''}
+    </div>
+    <div class="box locbtns">
+      <button class="ib" data-a="gps" aria-label="Usa la mia posizione">${ic('target')}</button>
+      <button class="ib" data-a="maps" aria-label="Apri in Google Maps">${ic('pin')}</button>
+      <span class="ph">Posizione</span>
+    </div>
+    <div class="lbl">Data</div>
+    <div class="box">${ic('cal','ic')}<input type="date" data-f="data" value="${esc(d.data)}"></div>
+
+    <div class="lbl">Orari</div>
+    <details class="pick" ${ORARI.some(o => d.orari[o.k]?.on) ? '' : 'open'}>
+      <summary>${ic('plus')} Scegli le voci della giornata</summary>
+      <div class="chips">${allOrari}<button class="chip add" data-a="addc">${ic('plus')} Voce personalizzata</button></div>
+    </details>
+    ${orariHtml}
+
+    <div class="lbl">Ruolo</div>
+    <input class="line" data-f="ruolo" value="${esc(d.ruolo)}" list="dl-ruolo" autocomplete="off">
+
+    <div class="lbl">Spese giornaliere</div>
+    <details class="pick">
+      <summary>${ic('plus')} Scegli le voci di spesa</summary>
+      <div class="chips">${allSpese}</div>
+    </details>
+    ${speseHtml}
+
+    <div class="lbl">Note</div>
+    <div class="box"><textarea data-f="note" rows="2" placeholder="Es. cambio location, straordinari, trasferta…" style="resize:vertical;padding:14px 0">${esc(d.note)}</textarea></div>
+
+    <div class="calc" id="calc"></div>
+
+    <div class="lbl">Anteprima messaggio</div>
+    <pre class="prev" id="prev"></pre>
+    ${datalist('dl-prod', x => x.produzione)}${datalist('dl-prodotto', x => x.prodotto)}${datalist('dl-ruolo', x => x.ruolo)}`;
+  $('#bar').innerHTML = `<div class="bar"><div class="in">
+    <button class="btn" data-a="share">${ic('share')} Invia</button>
+    <button class="btn" data-a="gcal">${ic('cal')} Calendar</button>
+    <button class="btn pri" data-a="done">${ic('check')} Fatto</button>
+  </div></div>`;
+  refreshCalc();
+}
+function refreshCalc(){
+  if (!cur) return;
+  const ol = oreLavorate(cur), gt = giornataTot(cur), p = pause(cur);
+  $('#calc').innerHTML = `
+    <div class="stat"><b>${fmtH(ol)}</b><span>Ore lavorate</span></div>
+    <div class="stat"><b>${p ? fmtH(p) : '—'}</b><span>Pause</span></div>
+    <div class="stat"><b>${fmtH(gt)}</b><span>Hotel → hotel</span></div>
+    <div class="stat"><b>${eur(speseTot(cur))}</b><span>Spese giornata</span></div>`;
+  $('#prev').textContent = messaggio(cur);
+}
+function setPath(obj, path, val){
+  const ks = path.split('.'); let o = obj;
+  for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]] ??= {};
+  o[ks.at(-1)] = val;
+}
+function touch(){ cur.updated = Date.now(); save(); }
+
+document.addEventListener('input', e => {
+  const t = e.target, f = t.dataset.f; if (!f) return;
+  const v = t.type === 'checkbox' ? t.checked : t.value;
+  if (f.startsWith('set.')) { S.settings[f.slice(4)] = v; save(); return; }
+  if (!cur) return;
+  setPath(cur, f, v);
+  if (f === 'loc.addr') { cur.loc.lat = null; cur.loc.lng = null; t.parentElement.querySelector('.sub')?.remove(); }
+  touch();
+  if (t.type === 'checkbox') { renderEditKeep(); return; }
+  if (t.type === 'time') timeBtn(t);
+  if (f === 'data') $('#hdr h1').textContent = cap(fmtDate(cur.data, {weekday:'short', day:'numeric', month:'long'}));
+  refreshCalc();
+});
+function timeBtn(inp){ // aggiorna "Adesso" / "✕" senza ridisegnare (così il campo non perde il focus)
+  const v = inp.value; inp.classList.toggle('empty', !v);
+  inp.parentElement.querySelector('.x,.mini')?.remove();
+  inp.insertAdjacentHTML('afterend', v
+    ? `<button class="x" data-a="cleart" data-f="${inp.dataset.f}" aria-label="Cancella">${ic('xc')}</button>`
+    : `<button class="mini" data-a="now" data-f="${inp.dataset.f}">Adesso</button>`);
+}
+function renderEditKeep(){ const y = window.scrollY; const open = [...document.querySelectorAll('details.pick')].map(x => x.open); renderEdit(); document.querySelectorAll('details.pick').forEach((x, i) => x.open = open[i]); window.scrollTo(0, y); }
+
+/* ================= AZIONI ================= */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a;
+  const d = cur;
+  switch (a) {
+    case 'settings': go('#/impostazioni'); break;
+    case 'back': history.length > 1 ? history.back() : go('#/'); break;
+    case 'new': { const n = newDay(); S.days.push(n); saveNow(); go('#/g/' + n.id); break; }
+    case 'open': go('#/g/' + b.dataset.id); break;
+    case 'prevm': case 'nextm': {
+      const base = S.month === 'all' ? today().slice(0,7) : S.month;
+      const dt = new Date(base + '-15T12:00'); dt.setMonth(dt.getMonth() + (a === 'prevm' ? -1 : 1));
+      S.month = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}`; save(); renderList(); break;
+    }
+    case 'allmonths': S.month = S.month === 'all' ? today().slice(0,7) : 'all'; save(); renderList(); break;
+    case 'sharemonth': {
+      const days = monthDays().reverse();
+      shareText(riepilogoMese(days, S.month === 'all' ? 'tutte le giornate' : monthLabel(S.month)), 'Riepilogo');
+      break;
+    }
+    case 'csvmonth': shareFile(`orari-${S.month === 'all' ? 'tutti' : S.month}.csv`, csv(monthDays().reverse()), 'text/csv'); break;
+    case 'syncmonth': syncSheets(monthDays().reverse()); break;
+
+    // editor
+    case 'togo': {
+      const k = b.dataset.k; d.orari[k] ??= {on:false, t:''}; d.orari[k].on = !d.orari[k].on; touch(); renderEditKeep(); break;
+    }
+    case 'togs': {
+      const k = b.dataset.k; d.spese[k] ??= {on:false, v:'', nota:'', fornito:false}; d.spese[k].on = !d.spese[k].on; touch(); renderEditKeep(); break;
+    }
+    case 'addc': ask('Nuova voce orario', 'Es. Arrivo stazione, Trucco, Fitting…', l => { d.custom.push({l, t:'', info:''}); touch(); renderEditKeep(); }); break;
+    case 'delc': d.custom.splice(+b.dataset.i, 1); touch(); renderEditKeep(); break;
+    case 'now': setPath(d, b.dataset.f, nowHM()); touch(); renderEditKeep(); break;
+    case 'cleart': setPath(d, b.dataset.f, ''); touch(); renderEditKeep(); break;
+    case 'clearloc': d.loc = {addr:'', lat:null, lng:null}; touch(); renderEditKeep(); break;
+    case 'gps': gps(); break;
+    case 'maps': { const u = mapsUrl(d.loc); if (u) window.open(u, '_blank'); else toast('Inserisci un indirizzo o usa la posizione'); break; }
+    case 'share': shareSheet(d); break;
+    case 'gcal': window.open(gcalUrl(d), '_blank'); break;
+    case 'done': {
+      if (!d.produzione.trim()) { toast('Inserisci la produzione'); $('[data-f=produzione]').focus(); break; }
+      saveNow();
+      if (S.settings.autoSync && S.settings.webhook) syncSheets([d], true);
+      S.month = d.data.slice(0,7); save();
+      go('#/'); break;
+    }
+    case 'more': moreSheet(d); break;
+
+    // impostazioni
+    case 'copyscript': copy(APPS_SCRIPT, 'Codice copiato'); break;
+    case 'testsync': syncSheets([], false); break;
+    case 'syncall': syncSheets([...S.days].sort((x, y) => x.data.localeCompare(y.data))); break;
+    case 'csvall': shareFile('orari-tutti.csv', csv([...S.days].sort((x, y) => x.data.localeCompare(y.data))), 'text/csv'); break;
+    case 'backup': download(`orari-set-backup-${today()}.json`, JSON.stringify({app:'orari-set', v:1, days:S.days, settings:S.settings}, null, 1), 'application/json'); break;
+    case 'restore': $('#restoreFile').click(); break;
+    case 'resetdef': S.settings.defOrari = ORARI.filter(o => o.def).map(o => o.k); S.settings.defSpese = SPESE.filter(o => o.def).map(o => o.k); saveNow(); toast('Voci predefinite ripristinate'); renderSettings(); break;
+  }
+});
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'restoreFile') return;
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!Array.isArray(j.days)) throw 0;
+    const ids = new Set(S.days.map(d => d.id)); let n = 0;
+    j.days.forEach(d => { if (ids.has(d.id)) { S.days[S.days.findIndex(x => x.id === d.id)] = d; } else S.days.push(d); n++; });
+    if (j.settings) Object.assign(S.settings, j.settings);
+    saveNow(); toast(`Ripristinate ${n} giornate`); renderSettings();
+  } catch(err) { toast('File di backup non valido'); }
+  e.target.value = '';
+});
+
+function gps(){
+  if (!navigator.geolocation) { toast('Posizione non disponibile su questo dispositivo'); return; }
+  toast('Rilevo la posizione…', 8000);
+  const d = cur;
+  navigator.geolocation.getCurrentPosition(async p => {
+    d.loc.lat = +p.coords.latitude.toFixed(7); d.loc.lng = +p.coords.longitude.toFixed(7);
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=it&lat=${d.loc.lat}&lon=${d.loc.lng}`);
+      const j = await r.json(); const a = j.address || {};
+      const via = [a.road || a.pedestrian || a.square || a.hamlet, a.house_number].filter(Boolean).join(', ');
+      const citta = [a.postcode, a.city || a.town || a.village || a.municipality, a.county_code || ''].filter(Boolean).join(' ');
+      d.loc.addr = [via, citta].filter(Boolean).join(', ') || j.display_name || d.loc.addr;
+    } catch(e) {}
+    touch(); if (cur === d) renderEditKeep(); toast('📍 Posizione inserita');
+  }, err => toast(err.code === 1 ? 'Permesso posizione negato' : 'Posizione non trovata, riprova'), {enableHighAccuracy:true, timeout:15000, maximumAge:60000});
+}
+async function copy(text, msg = 'Copiato'){
+  try { await navigator.clipboard.writeText(text); }
+  catch(e) { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+  toast(msg);
+}
+async function shareText(text, title){
+  if (navigator.share) { try { await navigator.share({title, text}); return; } catch(e) { if (e.name === 'AbortError') return; } }
+  copy(text, 'Testo copiato: incollalo dove vuoi');
+}
+
+/* ================= FOGLI A COMPARSA ================= */
+function sheet(html){
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet">${html}</div>`;
+  bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
+  document.body.appendChild(bg); return bg;
+}
+function shareSheet(d){
+  const msg = messaggio(d), subj = `Orari ${fmtDate(d.data, {day:'numeric', month:'long'})} – ${d.produzione}`;
+  const bg = sheet(`<h3>Invia gli orari</h3>
+    <button class="it" data-close data-x="wa">${ic('chat')} WhatsApp</button>
+    <button class="it" data-close data-x="mail">${ic('mail')} Email</button>
+    <button class="it" data-close data-x="native">${ic('share')} Altre app…</button>
+    <button class="it" data-close data-x="copy">${ic('copy')} Copia testo</button>
+    <button class="it" data-close data-x="sheets">${ic('sheet')} Salva su Google Sheets</button>
+    <button class="it" data-close data-x="gcal">${ic('cal')} Aggiungi a Google Calendar</button>`);
+  bg.addEventListener('click', e => {
+    const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
+    if (x === 'wa') window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+    if (x === 'mail') location.href = `mailto:?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(msg)}`;
+    if (x === 'native') shareText(msg, subj);
+    if (x === 'copy') copy(msg, 'Testo copiato');
+    if (x === 'sheets') syncSheets([d]);
+    if (x === 'gcal') window.open(gcalUrl(d), '_blank');
+  });
+}
+function moreSheet(d){
+  const bg = sheet(`<h3>Giornata</h3>
+    <button class="it" data-close data-x="dup">${ic('dup')} Duplica per il giorno dopo</button>
+    <button class="it" data-close data-x="def">${ic('check')} Usa queste voci come predefinite</button>
+    <button class="it" data-close data-x="csv">${ic('dl')} Esporta CSV di questa giornata</button>
+    <button class="it red" data-close data-x="del">${ic('trash')} Elimina giornata</button>`);
+  bg.addEventListener('click', e => {
+    const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
+    if (x === 'dup') {
+      const n = JSON.parse(JSON.stringify(d)); n.id = uid(); n.data = addDays(d.data, 1); n.updated = Date.now(); n.note = '';
+      Object.values(n.spese).forEach(s => { s.v = ''; s.nota = ''; });
+      S.days.push(n); saveNow(); toast('Giornata duplicata: controlla gli orari'); go('#/g/' + n.id);
+    }
+    if (x === 'def') {
+      S.settings.defOrari = Object.keys(d.orari).filter(k => d.orari[k].on && OK[k]);
+      S.settings.defSpese = Object.keys(d.spese).filter(k => d.spese[k].on);
+      saveNow(); toast('Le nuove giornate useranno queste voci');
+    }
+    if (x === 'csv') shareFile(`orari-${d.data}.csv`, csv([d]), 'text/csv');
+    if (x === 'del' && confirm('Eliminare questa giornata?')) { S.days = S.days.filter(y => y.id !== d.id); saveNow(); toast('Giornata eliminata'); go('#/'); }
+  });
+}
+function ask(title, ph, cb){
+  const bg = sheet(`<h3>${esc(title)}</h3><div class="row"><input class="line" placeholder="${esc(ph)}" maxlength="40"></div>
+    <div class="row"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" data-ok>Aggiungi</button></div>`);
+  const inp = $('input', bg); setTimeout(() => inp.focus(), 50);
+  const ok = () => { const v = inp.value.trim(); if (v) { bg.remove(); cb(v); } };
+  $('[data-ok]', bg).onclick = ok; inp.onkeydown = e => e.key === 'Enter' && ok();
+}
+
+/* ================= IMPOSTAZIONI ================= */
+const APPS_SCRIPT = `// Orari Set → Google Sheets
+// Riceve le giornate dall'app e le scrive nel foglio "Orari"
+// (aggiorna la riga se la giornata esiste già, altrimenti la aggiunge).
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const data = JSON.parse(e.postData.contents);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sh = ss.getSheetByName('Orari') || ss.insertSheet('Orari');
+    if (sh.getLastRow() === 0) {
+      sh.appendRow(data.headers);
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, data.headers.length).setFontWeight('bold');
+    } else {
+      sh.getRange(1, 1, 1, data.headers.length).setValues([data.headers]);
+    }
+    const n = sh.getLastRow() - 1;
+    const ids = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(r => String(r[0])) : [];
+    (data.rows || []).forEach(r => {
+      const i = ids.indexOf(String(r[0]));
+      if (i >= 0) sh.getRange(i + 2, 1, 1, r.length).setValues([r]);
+      else { sh.appendRow(r); ids.push(String(r[0])); }
+    });
+    if (data.rows && data.rows.length) {
+      sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).sort(2);
+    }
+    return out({ ok: true, rows: (data.rows || []).length });
+  } catch (err) {
+    return out({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}
+function out(o) {
+  return ContentService.createTextOutput(JSON.stringify(o))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+function renderSettings(){
+  $('#hdr').innerHTML = `<button class="ib" data-a="back" aria-label="Indietro">${ic('back')}</button><h1>Impostazioni</h1>`;
+  $('#bar').innerHTML = '';
+  const st = S.settings;
+  $('#app').innerHTML = `
+    <div class="card2">
+      <h3>Il tuo nome</h3>
+      <p>Compare nei messaggi e nei riepiloghi che invii.</p>
+      <div class="box"><input data-f="set.nome" value="${esc(st.nome)}" placeholder="Nome e cognome"></div>
+    </div>
+
+    <div class="card2">
+      <h3>Voci predefinite</h3>
+      <p>Orari: ${st.defOrari.map(k => esc(OK[k]?.l)).filter(Boolean).join(', ') || '—'}</p>
+      <p>Spese: ${st.defSpese.map(k => esc(SPESE.find(s => s.k === k)?.l)).filter(Boolean).join(', ') || '—'}</p>
+      <p style="color:var(--muted)">Per cambiarle: apri una giornata, scegli le voci e tocca ⋮ → <i>Usa queste voci come predefinite</i>.</p>
+      <button class="btn sm ghost" data-a="resetdef">Ripristina voci di fabbrica</button>
+    </div>
+
+    <div class="card2">
+      <h3>${ic('sheet','').replace('<svg','<svg style="width:18px;height:18px;vertical-align:-3px;color:var(--acc)"')} Salvataggio su Google Sheets</h3>
+      <p>Collega un tuo foglio Google: ogni giornata viene salvata (o aggiornata) come riga nel foglio <b>Orari</b>. Si fa una volta sola:</p>
+      <ol>
+        <li>Apri <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> e dai un nome al foglio (es. "Orari Set").</li>
+        <li>Menu <b>Estensioni → Apps Script</b>. Cancella il contenuto e incolla il codice qui sotto, poi salva (💾).</li>
+        <li><b>Esegui il deployment → Nuovo deployment</b> → ingranaggio → <b>App web</b>. Esegui come: <b>Me</b>. Chi ha accesso: <b>Chiunque</b>. Conferma e autorizza con il tuo account.</li>
+        <li>Copia l'<b>URL dell'app web</b> (finisce con <code>/exec</code>) e incollalo qui sotto.</li>
+      </ol>
+      <button class="btn sm ghost" data-a="copyscript">${ic('copy')} Copia codice</button>
+      <pre class="code">${esc(APPS_SCRIPT)}</pre>
+      <div class="box"><input data-f="set.webhook" value="${esc(st.webhook)}" placeholder="https://script.google.com/macros/s/…/exec" inputmode="url"></div>
+      <label class="chk"><input type="checkbox" data-f="set.autoSync" ${st.autoSync ? 'checked' : ''}> Invia automaticamente quando tocco "Fatto"</label>
+      <div class="acts" style="margin-top:12px">
+        <button class="btn sm" data-a="testsync">Prova collegamento</button>
+        <button class="btn sm" data-a="syncall">${ic('up')} Invia tutte le giornate</button>
+      </div>
+      <p style="color:var(--muted)">L'URL resta solo su questo telefono. Chi lo conosce può scrivere nel foglio: non condividerlo.</p>
+    </div>
+
+    <div class="card2">
+      <h3>Esporta e backup</h3>
+      <p>Il CSV si apre con Google Sheets (File → Importa) o Excel. Il backup serve per spostare i dati su un altro telefono.</p>
+      <div class="acts">
+        <button class="btn sm" data-a="csvall">${ic('dl')} CSV di tutto (${S.days.length})</button>
+        <button class="btn sm" data-a="backup">${ic('dl')} Backup</button>
+        <button class="btn sm" data-a="restore">${ic('up')} Ripristina</button>
+      </div>
+      <input type="file" id="restoreFile" accept="application/json,.json" hidden>
+      <p style="color:var(--muted)">I dati sono salvati nel browser di questo dispositivo: fai un backup o collega Google Sheets per non perderli.</p>
+    </div>`;
+}
+
+/* ================= AVVIO ================= */
+route();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
