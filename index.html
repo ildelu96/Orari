@@ -47,6 +47,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .box input.empty{color:transparent}
 .box input.empty:focus{color:inherit}
 .box .ph{position:absolute;right:14px;bottom:10px;font-size:12.5px;color:#cfcfcf;letter-spacing:.4px;pointer-events:none;text-transform:uppercase}
+.box .tl{font-size:12.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);width:72px;flex:none}
 .box .mini{background:none;border:0;color:var(--muted);font-size:12.5px;text-transform:uppercase;letter-spacing:.4px;padding:8px 6px;border-radius:6px;white-space:nowrap}
 .box .mini:active{background:#ffffff1a}
 .box .x{background:none;border:0;color:#ddd;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none}
@@ -194,25 +195,32 @@ pre.code{background:#161616;border-radius:8px;padding:10px;font:12px/1.4 ui-mono
 /* ================= CATALOGHI VOCI ================= */
 // Voci orario selezionabili, nell'ordine in cui compaiono nel messaggio.
 // def: attiva di default su una giornata nuova. info: campo di testo aggiuntivo (es. numero volo).
+// via: voce di viaggio con orario di partenza (t) e di arrivo (t2)
 const ORARI = [
-  {k:'partenza_casa',   l:'Partenza casa'},
-  {k:'arrivo_aeroporto',l:'Arrivo aeroporto'},
-  {k:'volo_andata',     l:'Volo andata', info:'N° volo / tratta (es. AZ1580 FCO→CAG)'},
-  {k:'arrivo_hotel',    l:'Arrivo hotel'},
-  {k:'partenza_hotel',  l:'Partenza hotel', def:true},
-  {k:'partenza_mp',     l:'Partenza Movie People', def:true},
-  {k:'arrivo_set',      l:'Arrivo sul set'},
-  {k:'call',            l:'Call time', def:true},
-  {k:'pausa1',          l:'Pausa 1', def:true},
-  {k:'fine_pausa1',     l:'Fine pausa 1', def:true},
-  {k:'pausa2',          l:'Pausa 2'},
-  {k:'fine_pausa2',     l:'Fine pausa 2'},
-  {k:'wrap',            l:'Wrap time', def:true},
-  {k:'arrivo_mp',       l:'Arrivo Movie People', def:true},
-  {k:'ritorno_hotel',   l:'Ritorno hotel', def:true},
-  {k:'checkout',        l:'Check-out hotel'},
-  {k:'volo_ritorno',    l:'Volo ritorno', info:'N° volo / tratta (es. AZ1581 CAG→FCO)'},
-  {k:'arrivo_casa',     l:'Arrivo casa'},
+  {k:'partenza_casa',     l:'Partenza casa'},
+  {k:'arrivo_aeroporto',  l:'Arrivo aeroporto'},
+  {k:'volo_andata',       l:'Volo andata', via:true, info:'N° volo / tratta (es. AZ1580 Roma-Cagliari)'},
+  {k:'treno_andata',      l:'Treno andata', via:true, info:'N° treno / tratta (es. FR 9512 Roma-Napoli)'},
+  {k:'traghetto_andata',  l:'Traghetto andata', via:true, info:'Compagnia / tratta (es. Tirrenia Civitavecchia-Olbia)'},
+  {k:'transfer',          l:'Transfer / navetta', via:true, info:'Da / a (es. Aeroporto-Hotel)'},
+  {k:'arrivo_hotel',      l:'Arrivo hotel'},
+  {k:'partenza_hotel',    l:'Partenza hotel', def:true},
+  {k:'partenza_mp',       l:'Partenza Movie People', def:true},
+  {k:'arrivo_set',        l:'Arrivo sul set'},
+  {k:'call',              l:'Call time', def:true},
+  {k:'pausa1',            l:'Pausa 1', def:true},
+  {k:'fine_pausa1',       l:'Fine pausa 1', def:true},
+  {k:'pausa2',            l:'Pausa 2'},
+  {k:'fine_pausa2',       l:'Fine pausa 2'},
+  {k:'wrap',              l:'Wrap time', def:true},
+  {k:'arrivo_mp',         l:'Arrivo Movie People', def:true},
+  {k:'ritorno_hotel',     l:'Ritorno hotel', def:true},
+  {k:'checkout',          l:'Check-out hotel'},
+  {k:'transfer_ritorno',  l:'Transfer / navetta ritorno', via:true, info:'Da / a (es. Hotel-Aeroporto)'},
+  {k:'volo_ritorno',      l:'Volo ritorno', via:true, info:'N° volo / tratta (es. AZ1581 Cagliari-Roma)'},
+  {k:'treno_ritorno',     l:'Treno ritorno', via:true, info:'N° treno / tratta'},
+  {k:'traghetto_ritorno', l:'Traghetto ritorno', via:true, info:'Compagnia / tratta'},
+  {k:'arrivo_casa',       l:'Arrivo casa'},
 ];
 const SPESE = [
   {k:'colazione', l:'Colazione', meal:true},
@@ -369,9 +377,9 @@ function ordine(d){
   d.ordine = ord; return ord;
 }
 function voce(d, k){ // {l, t, info, path, def} per una chiave dell'ordine
-  if (k[0] === 'o') { const o = OK[k.slice(2)], x = d.orari[o.k]; return {l: o.l, t: x.t, info: x.info, path: 'orari.' + o.k, ph: o.info}; }
+  if (k[0] === 'o') { const o = OK[k.slice(2)], x = d.orari[o.k]; return {l: o.l, t: x.t, t2: o.via ? x.t2 : '', via: !!o.via, info: x.info, path: 'orari.' + o.k, ph: o.info}; }
   const i = d.custom.findIndex(c => c.id === k.slice(2)), c = d.custom[i];
-  return {l: c.l, t: c.t, info: c.info, path: 'custom.' + i, ph: 'Dettagli (facoltativo)', custom: true};
+  return {l: c.l, t: c.t, t2: c.via ? c.t2 : '', via: !!c.via, info: c.info, path: 'custom.' + i, ph: c.via ? 'N° / tratta (facoltativo)' : 'Dettagli (facoltativo)', custom: true};
 }
 function ordinaPerOrario(d){
   const ord = ordine(d), tm = k => toMin(voce(d, k).t);
@@ -385,7 +393,7 @@ function ordinaPerOrario(d){
   d.ordine = [...con, ...senza];
 }
 function orariList(d){ // [{l, t, info}] voci attive con orario, nell'ordine scelto
-  return ordine(d).map(k => voce(d, k)).filter(v => v.t || v.info);
+  return ordine(d).map(k => voce(d, k)).filter(v => v.t || v.t2 || v.info);
 }
 
 /* ================= MESSAGGIO ================= */
@@ -396,7 +404,7 @@ function corpoGiornata(d, conTotale){ // righe di orari, ore e spese di una gior
   const o = orariList(d);
   if (o.length) {
     L.push('Orari');
-    o.forEach(x => L.push(`${x.l}: ${x.t || '-'}${x.info ? ` (${x.info})` : ''}`));
+    o.forEach(x => L.push(`${x.l}: ${x.via ? `partenza ${x.t || '-'}, arrivo ${x.t2 || '-'}` : (x.t || '-')}${x.info ? ` (${x.info})` : ''}`));
   }
   const sp = SPESE.filter(s => d.spese[s.k]?.on && (d.spese[s.k].v || d.spese[s.k].fornito));
   if (sp.length) {
@@ -469,7 +477,7 @@ function riepilogo(days, title, senzaGiorni){
 /* ================= TABELLA (CSV / Google Sheets) ================= */
 function headers(){
   const h = ['ID', 'Data', 'Giorno', 'Produzione', 'Prodotto', 'Ruolo', 'Location', 'Coordinate'];
-  ORARI.forEach(o => { h.push(o.l); if (o.info) h.push(o.l + ' (dettagli)'); });
+  ORARI.forEach(o => { if (o.via) h.push(o.l + ' partenza', o.l + ' arrivo'); else h.push(o.l); if (o.info) h.push(o.l + ' (dettagli)'); });
   h.push('Altri orari', 'Ore lavorate', 'Pause', 'Giornata totale');
   SPESE.forEach(s => h.push(s.l + ' €'));
   h.push('Totale spese €', 'Note spese', 'Note', 'Aggiornato');
@@ -478,8 +486,8 @@ function headers(){
 function row(d, forCsv){
   const n = v => forCsv ? num(v).toFixed(2).replace('.', ',') : Math.round(num(v) * 100) / 100;
   const r = [d.id, d.data, cap(fmtDate(d.data, {weekday:'long'})), d.produzione, d.prodotto, d.ruolo, d.loc?.addr || '', d.loc?.lat ? `${d.loc.lat}, ${d.loc.lng}` : ''];
-  ORARI.forEach(o => { r.push(T(d, o.k)); if (o.info) r.push(d.orari[o.k]?.on ? (d.orari[o.k].info || '') : ''); });
-  r.push(d.custom.filter(c => c.t || c.info).map(c => `${c.l} ${c.t}${c.info ? ' ' + c.info : ''}`).join(' | '));
+  ORARI.forEach(o => { r.push(T(d, o.k)); if (o.via) r.push(d.orari[o.k]?.on ? (d.orari[o.k].t2 || '') : ''); if (o.info) r.push(d.orari[o.k]?.on ? (d.orari[o.k].info || '') : ''); });
+  r.push(d.custom.filter(c => c.t || c.t2 || c.info).map(c => `${c.l} ${c.t}${c.via && c.t2 ? '-' + c.t2 : ''}${c.info ? ' ' + c.info : ''}`).join(' | '));
   const ol = oreLavorate(d), gt = giornataTot(d);
   r.push(ol == null ? '' : fmtH(ol), pause(d) ? fmtH(pause(d)) : '', gt == null ? '' : fmtH(gt));
   SPESE.forEach(s => { const x = d.spese[s.k]; r.push(!x?.on ? '' : x.fornito ? 'fornito' : (x.v === '' ? '' : n(x.v))); });
@@ -674,8 +682,8 @@ function datalist(id, field){
   const vals = [...new Set(S.days.map(d => field(d)).filter(Boolean))].slice(0, 40);
   return `<datalist id="${id}">${vals.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
 }
-function timeBox(path, val, placeholder = 'Orario'){
-  return `<div class="box">${ic('alarm','ic')}
+function timeBox(path, val, placeholder = 'Orario', tag = ''){
+  return `<div class="box">${ic('alarm','ic')}${tag ? `<span class="tl">${tag}</span>` : ''}
     <input type="time" data-f="${path}" value="${esc(val)}" class="${val ? '' : 'empty'}" aria-label="${esc(placeholder)}">
     ${val ? `<button class="x" data-a="cleart" data-f="${path}" aria-label="Cancella">${ic('xc')}</button>` : `<button class="mini" data-a="now" data-f="${path}">Adesso</button>`}
   </div>`;
@@ -694,7 +702,7 @@ function renderEdit(){
         <button class="mv" data-a="mv" data-k="${k}" data-dir="-1" ${i ? '' : 'disabled'} aria-label="Sposta su">${ic('up2')}</button>
         <button class="mv" data-a="mv" data-k="${k}" data-dir="1" ${i < ord.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">${ic('down2')}</button>
         <button class="del" data-a="${v.custom ? 'delc' : 'togo'}" data-k="${k.slice(2)}">Rimuovi</button></span></div>
-      ${timeBox(v.path + '.t', v.t, v.l)}
+      ${v.via ? timeBox(v.path + '.t', v.t, v.l + ' partenza', 'Partenza') + timeBox(v.path + '.t2', v.t2 || '', v.l + ' arrivo', 'Arrivo') : timeBox(v.path + '.t', v.t, v.l)}
       ${v.ph ? `<div class="box info"><input data-f="${v.path}.info" value="${esc(v.info || '')}" placeholder="${esc(v.ph)}"></div>` : ''}`;
   }).join('') + (ord.length > 1 ? `<div style="margin-top:12px"><button class="btn sm ghost" data-a="sortt">${ic('sort')} Ordina per orario</button></div>` : '');
   const speseHtml = SPESE.filter(s => d.spese[s.k]?.on).map(s => {
@@ -836,7 +844,15 @@ document.addEventListener('click', async e => {
     case 'togs': {
       const k = b.dataset.k; d.spese[k] ??= {on:false, v:'', nota:'', fornito:false}; d.spese[k].on = !d.spese[k].on; touch(); renderEditKeep(); break;
     }
-    case 'addc': ask('Nuova voce orario', 'Es. Arrivo stazione, Trucco, Fitting…', l => { d.custom.push({l, t:'', info:''}); touch(); renderEditKeep(); }); break;
+    case 'addc': {
+      const bg = sheet(`<h3>Nuova voce orario</h3><div class="row"><input class="line" placeholder="Es. Arrivo stazione, Trucco, Bus…" maxlength="40"></div>
+        <label class="chk" style="padding:0 8px"><input type="checkbox" id="cvia"> Viaggio: orario di partenza e di arrivo</label>
+        <div class="row" style="margin-top:8px"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" data-ok>Aggiungi</button></div>`);
+      const inp = $('input.line', bg); setTimeout(() => inp.focus(), 50);
+      const ok = () => { const l = inp.value.trim(); if (!l) return; bg.remove(); d.custom.push({id: uid(), l, t:'', t2:'', info:'', via: $('#cvia', bg).checked}); touch(); renderEditKeep(); };
+      $('[data-ok]', bg).onclick = ok; inp.onkeydown = e => e.key === 'Enter' && ok();
+      break;
+    }
     case 'delc': d.custom = d.custom.filter(c => c.id !== b.dataset.k); touch(); renderEditKeep(); break;
     case 'mv': {
       const ord = ordine(d), k = b.dataset.k, i = ord.indexOf(k), j = i + (+b.dataset.dir);
