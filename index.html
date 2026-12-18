@@ -354,8 +354,18 @@ function newDay(lavoroId){
 }
 const getDay = id => S.days.find(d => d.id === id);
 const T = (d, k) => d.orari[k]?.on ? (d.orari[k].t || '') : '';
+// Inizio e fine giornata: primo e ultimo orario inserito, nell'ordine scelto (per i viaggi conta l'arrivo).
+// Le pause non sono né inizio né fine.
+function inizioFine(d){
+  const PAUSE = ['o:pausa1', 'o:fine_pausa1', 'o:pausa2', 'o:fine_pausa2'];
+  const v = ordine(d).filter(k => !PAUSE.includes(k)).map(k => voce(d, k)).filter(x => x.t || x.t2);
+  if (!v.length) return null;
+  const a = v[0].t || v[0].t2, z = v.at(-1), b = z.via ? (z.t2 || z.t) : z.t;
+  return v.length === 1 && !(z.via && z.t && z.t2) ? null : [a, b];
+}
 function oreLavorate(d){
-  let m = span(T(d,'call'), T(d,'wrap'));
+  const g = inizioFine(d); if (!g) return null;
+  let m = span(g[0], g[1]);
   if (m == null) return null;
   const p1 = span(T(d,'pausa1'), T(d,'fine_pausa1')), p2 = span(T(d,'pausa2'), T(d,'fine_pausa2'));
   return m - (p1 || 0) - (p2 || 0);
@@ -412,8 +422,8 @@ function orariList(d){ // [{l, t, info}] voci attive con orario, nell'ordine sce
    - mese: (somma + bonus ore) x tariffa;  extra x tariffa */
 const SP = () => ({tar: num(S.settings.strTariffa), bonus: num(S.settings.strBonus), soglia: num(S.settings.strSoglia), notte: num(S.settings.strNotte)});
 function tratti(d){
-  const c = T(d,'call'), w = T(d,'wrap');
-  if (!c || !w) return null;
+  const g = inizioFine(d); if (!g) return null;
+  const [c, w] = g;
   const p1 = T(d,'pausa1'), f1 = T(d,'fine_pausa1'), p2 = T(d,'pausa2'), f2 = T(d,'fine_pausa2');
   const a = [c], b = [];
   if (p1 && f1) { b.push(p1); a.push(f1); }
