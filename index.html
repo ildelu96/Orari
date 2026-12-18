@@ -430,21 +430,8 @@ function riepilogo(days, title, senzaGiorni){
     const parts = [];
     if (T(d,'call') || T(d,'wrap')) parts.push(`${T(d,'call') || '?'}-${T(d,'wrap') || '?'}`);
     const ol = oreLavorate(d); if (ol != null) parts.push(fmtH(ol));
-    const pr = d.spese.pranzo, ce = d.spese.cena;
-    if (pr?.on && (pr.fornito || pr.v)) parts.push(`pranzo ${pr.fornito ? 'fornito' : eur(pr.v)}`);
-    if (ce?.on && (ce.fornito || ce.v)) parts.push(`cena ${ce.fornito ? 'fornita' : eur(ce.v)}`);
+    SPESE.forEach(s => { const x = d.spese[s.k]; if (x?.on && (x.fornito || x.v)) parts.push(`${s.l.toLowerCase()} ${x.fornito ? `fornit${['cena', 'colazione'].includes(s.k) ? 'a' : 'o'}` : eur(x.v)}`); });
     L.push(`${cap(fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'}))}${unico ? '' : ' ' + lavName(getLav(d.lavoroId))}: ${parts.join(', ') || '-'}`);
-  });
-  // Spese una per una (solo la cifra), poi un unico totale
-  SPESE.forEach(s => {
-    const voci = days.filter(d => { const x = d.spese[s.k]; return x?.on && (x.fornito || (x.v !== '' && x.v != null)); });
-    if (!voci.length) return;
-    L.push('', PLUR[s.k]);
-    voci.forEach(d => {
-      const x = d.spese[s.k], dt = fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'});
-      if (x.fornito) L.push(`${dt}: fornit${['cena', 'colazione'].includes(s.k) ? 'a' : 'o'} dalla produzione`);
-      else L.push(`${dt}: ${eur(x.v)}`);
-    });
   });
   L.push('', `Totale spese: ${eur(t.spese)}`);
   return L.join('\n');
