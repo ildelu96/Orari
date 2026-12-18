@@ -1,5 +1,7 @@
 # Orari Set
 
+👉 **Apri l'app: https://ildelu96.github.io/Orari/**
+
 App web (PWA, installabile sul telefono) per segnare gli orari della giornata di set e inviarli:
 produzione, prodotto, location con GPS, data, orari selezionabili (partenza/ritorno hotel, Movie People,
 call, pause, wrap, voli…), spese giornaliere (pranzo, cena e altre voci), note.
