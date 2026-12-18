@@ -446,13 +446,13 @@ function straordinari(d){
   const M = Nf ? tot : tot * 2;
   const dow = new Date(d.data + 'T12:00').getDay();
   const ore = dow === 6 ? L : dow === 0 ? M : K;
-  return {tot, notte, ore, extra: Nf ? ore : 0, euro: ore * P.tar, perm: num(d.str?.perm), giorno: dow === 6 ? 'sabato' : dow === 0 ? 'domenica' : 'feriale'};
+  return {tot, notte, ore, extra: Nf ? ore : 0, euro: ore * P.tar, giorno: dow === 6 ? 'sabato' : dow === 0 ? 'domenica' : 'feriale'};
 }
 function straordTot(days, conBonus){
-  const P = SP(); let ore = 0, extra = 0, perm = 0, notte = 0;
-  days.forEach(d => { const x = straordinari(d); if (x) { ore += x.ore; extra += x.extra; notte += x.notte; } perm += num(d.str?.perm); });
+  const P = SP(); let ore = 0, extra = 0, notte = 0;
+  days.forEach(d => { const x = straordinari(d); if (x) { ore += x.ore; extra += x.extra; notte += x.notte; }});
   const bonus = conBonus ? P.bonus : 0;
-  return {ore, bonus, totOre: ore + bonus, euro: (ore + bonus) * P.tar, extra, euroExtra: extra * P.tar, perm, notte};
+  return {ore, bonus, totOre: ore + bonus, euro: (ore + bonus) * P.tar, extra, euroExtra: extra * P.tar, notte};
 }
 const fmtD = h => { const neg = h < 0, m = Math.round(Math.abs(h) * 60); return (neg ? '-' : '') + fmtH(m); };
 function straordBox(t, titolo, nota){
@@ -461,7 +461,6 @@ function straordBox(t, titolo, nota){
     ${t.bonus ? `<div><span>Bonus ore</span><b>${fmtD(t.bonus)}</b></div><div><span>Totale ore</span><b>${fmtD(t.totOre)}</b></div>` : ''}
     <div><span>Euro straordinari</span><b>${eur(t.euro)}</b></div>
     ${t.extra ? `<div><span>Ore extra (N)</span><b>${fmtD(t.extra)} · ${eur(t.euroExtra)}</b></div>` : ''}
-    ${t.perm ? `<div><span>Permessi / 104</span><b>${fmtD(t.perm)}</b></div>` : ''}
     ${nota ? `<p class="hint" style="margin:6px 0 8px">${nota}</p>` : ''}</div>`;
 }
 
@@ -833,8 +832,7 @@ function renderEdit(){
       <label><input type="checkbox" data-f="str.f" ${d.str?.f ? 'checked' : ''}> F · Festivo</label>
       <label><input type="checkbox" data-f="str.n" ${d.str?.n ? 'checked' : ''}> N · Extra</label>
     </div>
-    <div class="box" style="margin-top:8px">${ic('now','ic')}<input type="number" inputmode="decimal" step="0.5" min="0" data-f="str.perm" value="${esc(d.str?.perm || '')}" placeholder="Permesso / 104 (ore)"></div>
-    <div id="strbox"></div>
+    <div id="strbox" style="margin-top:8px"></div>
 
     <div class="calc" id="calc"></div>
 
