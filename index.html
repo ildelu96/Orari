@@ -358,7 +358,7 @@ function orariList(d){ // [{l, t, info}] voci attive con orario, nell'ordine
 /* ================= MESSAGGIO ================= */
 // Testi esportati: elenco semplice, senza icone, senza location e senza nome; ruolo una sola volta
 const ruoli = days => [...new Set(days.map(d => (d.ruolo || '').trim()).filter(Boolean))].join(', ');
-function corpoGiornata(d){ // righe di orari, ore e spese di una giornata (senza intestazione)
+function corpoGiornata(d, conTotale){ // righe di orari, ore e spese di una giornata (senza intestazione)
   const L = [];
   const o = orariList(d);
   if (o.length) {
@@ -372,7 +372,7 @@ function corpoGiornata(d){ // righe di orari, ore e spese di una giornata (senza
   if (sp.length) {
     L.push('', 'Spese');
     sp.forEach(s => { const x = d.spese[s.k]; L.push(`${s.l}: ${x.fornito ? `fornit${['cena', 'colazione'].includes(s.k) ? 'a' : 'o'} dalla produzione` : eur(x.v)}${x.nota ? ` (${x.nota})` : ''}`); });
-    L.push(`Totale: ${eur(speseTot(d))}`);
+    if (conTotale) L.push(`Totale spese: ${eur(speseTot(d))}`);
   }
   if (d.note) L.push('', `Note: ${d.note}`);
   return L;
@@ -380,7 +380,7 @@ function corpoGiornata(d){ // righe di orari, ore e spese di una giornata (senza
 function messaggio(d){
   const L = [[d.produzione, d.prodotto].filter(Boolean).join(' - ') || 'Giornata di set', cap(fmtDate(d.data))];
   if (d.ruolo) L.push(`Ruolo: ${d.ruolo}`);
-  L.push('', ...corpoGiornata(d));
+  L.push('', ...corpoGiornata(d, true));
   return L.join('\n');
 }
 function intestazione(days, title){
@@ -435,8 +435,7 @@ function riepilogo(days, title, senzaGiorni){
     if (ce?.on && (ce.fornito || ce.v)) parts.push(`cena ${ce.fornito ? 'fornita' : eur(ce.v)}`);
     L.push(`${cap(fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'}))}${unico ? '' : ' ' + lavName(getLav(d.lavoroId))}: ${parts.join(', ') || '-'}`);
   });
-  // Spese una per una, con numero progressivo da scrivere sullo scontrino cartaceo
-  let nScontr = 0;
+  // Spese una per una (solo la cifra), poi un unico totale
   SPESE.forEach(s => {
     const voci = days.filter(d => { const x = d.spese[s.k]; return x?.on && (x.fornito || (x.v !== '' && x.v != null)); });
     if (!voci.length) return;
@@ -444,13 +443,10 @@ function riepilogo(days, title, senzaGiorni){
     voci.forEach(d => {
       const x = d.spese[s.k], dt = fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'});
       if (x.fornito) L.push(`${dt}: fornit${['cena', 'colazione'].includes(s.k) ? 'a' : 'o'} dalla produzione`);
-      else L.push(`${dt}: ${eur(x.v)} (scontrino n. ${++nScontr}${x.nota ? `, ${x.nota}` : ''})`);
+      else L.push(`${dt}: ${eur(x.v)}`);
     });
-    L.push(`Totale ${PLUR[s.k].toLowerCase()}: ${eur(t.voci[s.k].tot)}`);
   });
-  L.push('', 'Totali', `Giornate: ${t.giorni}`, `Ore lavorate: ${fmtH(t.ore)}`);
-  if (nScontr) L.push(`Scontrini: ${nScontr}`);
-  L.push(`Totale spese: ${eur(t.spese)}`);
+  L.push('', `Totale spese: ${eur(t.spese)}`);
   return L.join('\n');
 }
 
