@@ -365,9 +365,6 @@ function corpoGiornata(d, conTotale){ // righe di orari, ore e spese di una gior
     L.push('Orari');
     o.forEach(x => L.push(`${x.l}: ${x.t || '-'}${x.info ? ` (${x.info})` : ''}`));
   }
-  const ol = oreLavorate(d), gt = giornataTot(d);
-  if (ol != null) L.push(`Ore lavorate: ${fmtH(ol)}${pause(d) ? ` (pause escluse ${fmtH(pause(d))})` : ''}`);
-  if (gt != null) L.push(`Giornata hotel-hotel: ${fmtH(gt)}`);
   const sp = SPESE.filter(s => d.spese[s.k]?.on && (d.spese[s.k].v || d.spese[s.k].fornito));
   if (sp.length) {
     L.push('', 'Spese');
@@ -429,7 +426,6 @@ function riepilogo(days, title, senzaGiorni){
   if (!senzaGiorni) days.forEach(d => {
     const parts = [];
     if (T(d,'call') || T(d,'wrap')) parts.push(`${T(d,'call') || '?'}-${T(d,'wrap') || '?'}`);
-    const ol = oreLavorate(d); if (ol != null) parts.push(fmtH(ol));
     SPESE.forEach(s => { const x = d.spese[s.k]; if (x?.on && (x.fornito || x.v)) parts.push(`${s.l.toLowerCase()} ${x.fornito ? `fornit${['cena', 'colazione'].includes(s.k) ? 'a' : 'o'}` : eur(x.v)}`); });
     L.push(`${cap(fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'}))}${unico ? '' : ' ' + lavName(getLav(d.lavoroId))}: ${parts.join(', ') || '-'}`);
   });
