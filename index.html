@@ -418,8 +418,9 @@ function orariList(d){ // [{l, t, info}] voci attive con orario, nell'ordine sce
    - notturno = ore dopo l'inizio notte (22), anche oltre la mezzanotte
    - lun-ven: ore oltre la soglia (8) + notturne; se le ore diurne sono meno di 8, si toglie la differenza
    - sabato: tutte le ore + notturne;  domenica: tutte le ore x2
-   - F (festivo): ore x2;  N: nessuna maggiorazione (lun-ven ore-8, sab/dom tutte) e le ore vanno anche in "Extra"
-   - mese: (somma + bonus ore) x tariffa;  extra x tariffa */
+   - domenica divisa in due (nel foglio: N spuntata sulle domeniche): metà straordinari, metà punti MP (colonna EXTRA)
+   - F (festivo): ore x2 (la domenica resta divisa in due)
+   - mese: (somma + bonus ore) x tariffa;  punti MP x tariffa */
 const SP = () => ({tar: num(S.settings.strTariffa), bonus: num(S.settings.strBonus), soglia: num(S.settings.strSoglia), notte: num(S.settings.strNotte)});
 function tratti(d){
   const g = inizioFine(d); if (!g) return null;
@@ -447,14 +448,14 @@ function straordinari(d){
   const AB = AA > 0 ? Y : (seg[1][0] < seg[0][1] ? Y : nott(seg[1]));
   const AC = AB > 0 ? Z : (seg[2][0] < seg[1][1] ? Z : nott(seg[2]));
   const tot = X + Y + Z, notte = AA + AB + AC, diurno = tot - notte;
-  const F = !!d.str?.f, Nf = !!d.str?.n;
+  const dow = new Date(d.data + 'T12:00').getDay();
+  const F = !!d.str?.f, Nf = dow === 0;
   let K;
   if (F && Nf) K = tot; else if (Nf) K = tot - sg; else if (F) K = tot * 2;
   else if (diurno >= sg) K = tot - sg >= 0 ? tot - sg + notte : 0;
   else K = tot - sg >= 0 ? tot - sg + notte - (sg - diurno) : 0;
   const L = Nf ? tot : F ? tot * 2 : tot + notte;
   const M = Nf ? tot : tot * 2;
-  const dow = new Date(d.data + 'T12:00').getDay();
   const ore = dow === 6 ? L : dow === 0 ? M : K;
   return {tot, notte, ore, extra: Nf ? ore : 0, euro: ore * P.tar, giorno: dow === 6 ? 'sabato' : dow === 0 ? 'domenica' : 'feriale'};
 }
@@ -470,7 +471,7 @@ function straordBox(t, titolo, nota){
     <div><span>Ore straordinario</span><b>${fmtD(t.ore)}</b></div>
     ${t.bonus ? `<div><span>Bonus ore</span><b>${fmtD(t.bonus)}</b></div><div><span>Totale ore</span><b>${fmtD(t.totOre)}</b></div>` : ''}
     <div><span>Euro straordinari</span><b>${eur(t.euro)}</b></div>
-    ${t.extra ? `<div><span>Ore extra (N)</span><b>${fmtD(t.extra)} · ${eur(t.euroExtra)}</b></div>` : ''}
+    ${t.extra ? `<div><span>Punti MP (domeniche)</span><b>${fmtD(t.extra)} · ${eur(t.euroExtra)}</b></div>` : ''}
     ${nota ? `<p class="hint" style="margin:6px 0 8px">${nota}</p>` : ''}</div>`;
 }
 
@@ -865,7 +866,6 @@ function renderEdit(){
     <div class="lbl"><span>Straordinari</span><span style="font-size:12px">solo nell'app</span></div>
     <div class="flags">
       <label><input type="checkbox" data-f="str.f" ${d.str?.f ? 'checked' : ''}> F · Festivo</label>
-      <label><input type="checkbox" data-f="str.n" ${d.str?.n ? 'checked' : ''}> N · Extra</label>
     </div>
     <div id="strbox" style="margin-top:8px"></div>
 
@@ -1278,7 +1278,7 @@ function renderSettings(){
         <label class="sub" style="margin-top:8px">Ore giornaliere prima dello straordinario</label><div class="box"><input type="number" inputmode="decimal" data-f="set.strSoglia" value="${esc(st.strSoglia)}"></div>
         <label class="sub" style="margin-top:8px">Inizio orario notturno (ora)</label><div class="box"><input type="number" inputmode="decimal" data-f="set.strNotte" value="${esc(st.strNotte)}"></div>
       </div>
-      <p style="color:var(--muted)">Lun-ven: ore oltre la soglia + ore notturne. Sabato: tutte le ore + notturne. Domenica: tutte le ore x2. F (festivo): ore x2. N: nessuna maggiorazione, le ore vanno anche negli Extra. Mese: (straordinari + bonus) x tariffa.</p>
+      <p style="color:var(--muted)">Lun-ven: ore oltre la soglia + ore notturne. Sabato: tutte le ore + notturne. Domenica: divisa in due, le ore vanno metà negli straordinari e metà nei punti MP. F (festivo): ore x2. Mese: (straordinari + bonus) x tariffa; punti MP x tariffa.</p>
     </div>
 
     <div class="card2">
