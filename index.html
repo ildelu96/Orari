@@ -293,14 +293,14 @@ const ic = (n, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${I[n]}</sv
 
 /* ================= LAVORI (cartelle produzione/prodotto) ================= */
 const getLav = id => S.lavori.find(l => l.id === id);
-const lavName = l => l ? ([l.produzione, l.prodotto].filter(Boolean).join(' – ') || 'Senza nome') : 'Nessun lavoro';
+const lavName = l => l ? ([l.produzione, l.prodotto].filter(Boolean).join(' - ') || 'Senza nome') : 'Nessun lavoro';
 const byDate = (a, b) => a.data.localeCompare(b.data) || a.updated - b.updated;
 const lavDays = id => S.days.filter(d => d.lavoroId === id).sort(byDate);
 function lavRange(days){
   if (!days.length) return 'nessuna giornata';
   const a = days[0].data, b = days.at(-1).data;
   const f = (x, y) => fmtDate(x, y ? {day:'numeric', month:'short', year:'numeric'} : {day:'numeric', month:'short'});
-  return a === b ? f(a, 1) : `${f(a, a.slice(0,4) !== b.slice(0,4))} → ${f(b, 1)}`;
+  return a === b ? f(a, 1) : `dal ${f(a, a.slice(0,4) !== b.slice(0,4))} al ${f(b, 1)}`;
 }
 function newLavoro(produzione, prodotto){
   const l = {id: uid(), produzione: produzione.trim(), prodotto: (prodotto || '').trim(), created: Date.now(), archiviato: false};
@@ -356,35 +356,46 @@ function orariList(d){ // [{l, t, info}] voci attive con orario, nell'ordine
 }
 
 /* ================= MESSAGGIO ================= */
-function messaggio(d){
+// Testi esportati: elenco semplice, senza icone, senza location e senza nome; ruolo una sola volta
+const ruoli = days => [...new Set(days.map(d => (d.ruolo || '').trim()).filter(Boolean))].join(', ');
+function corpoGiornata(d){ // righe di orari, ore e spese di una giornata (senza intestazione)
   const L = [];
-  const titolo = [d.produzione, d.prodotto].filter(Boolean).join(' – ');
-  L.push(`*🎬 ${titolo || 'Giornata di set'}*`);
-  L.push(`*📅 ${cap(fmtDate(d.data))}*`);
-  if (d.loc?.addr || d.loc?.lat) {
-    L.push(`📍 ${d.loc.addr || `${d.loc.lat}, ${d.loc.lng}`}`);
-    L.push(`🗺️ ${mapsUrl(d.loc)}`);
-  }
-  if (d.ruolo) L.push(`👤 ${d.ruolo}`);
-  if (S.settings.nome) L.push(`🙋 ${S.settings.nome}`);
   const o = orariList(d);
   if (o.length) {
-    L.push('', '*🕐 ORARI*');
-    o.forEach(x => L.push(`• ${x.l}: ${x.t || '—'}${x.info ? ` (${x.info})` : ''}`));
+    L.push('Orari');
+    o.forEach(x => L.push(`${x.l}: ${x.t || '-'}${x.info ? ` (${x.info})` : ''}`));
   }
   const ol = oreLavorate(d), gt = giornataTot(d);
-  if (ol != null || gt != null) {
-    L.push('');
-    if (ol != null) L.push(`⏱️ Ore lavorate: ${fmtH(ol)}${pause(d) ? ` (pause escluse: ${fmtH(pause(d))})` : ''}`);
-    if (gt != null) L.push(`🚐 Giornata totale (hotel→hotel): ${fmtH(gt)}`);
-  }
-  const sp = SPESE.filter(s => d.spese[s.k]?.on && (d.spese[s.k].v || d.spese[s.k].fornito || d.spese[s.k].nota));
+  if (ol != null) L.push(`Ore lavorate: ${fmtH(ol)}${pause(d) ? ` (pause escluse ${fmtH(pause(d))})` : ''}`);
+  if (gt != null) L.push(`Giornata hotel-hotel: ${fmtH(gt)}`);
+  const sp = SPESE.filter(s => d.spese[s.k]?.on && (d.spese[s.k].v || d.spese[s.k].fornito));
   if (sp.length) {
-    L.push('', '*💶 SPESE*');
-    sp.forEach(s => { const x = d.spese[s.k]; L.push(`• ${s.l}: ${x.fornito ? 'fornito dalla produzione' : eur(x.v)}${x.nota ? ` (${x.nota})` : ''}`); });
-    L.push(`*Totale: ${eur(speseTot(d))}*`);
+    L.push('', 'Spese');
+    sp.forEach(s => { const x = d.spese[s.k]; L.push(`${s.l}: ${x.fornito ? `fornit${['cena', 'colazione'].includes(s.k) ? 'a' : 'o'} dalla produzione` : eur(x.v)}${x.nota ? ` (${x.nota})` : ''}`); });
+    L.push(`Totale: ${eur(speseTot(d))}`);
   }
-  if (d.note) L.push('', `📝 ${d.note}`);
+  if (d.note) L.push('', `Note: ${d.note}`);
+  return L;
+}
+function messaggio(d){
+  const L = [[d.produzione, d.prodotto].filter(Boolean).join(' - ') || 'Giornata di set', cap(fmtDate(d.data))];
+  if (d.ruolo) L.push(`Ruolo: ${d.ruolo}`);
+  L.push('', ...corpoGiornata(d));
+  return L.join('\n');
+}
+function intestazione(days, title){
+  const L = [title];
+  const r = ruoli(days); if (r) L.push(`Ruolo: ${r}`);
+  if (days.length) L.push(lavRange(days));
+  return L;
+}
+function dettaglio(days, title){
+  const unico = new Set(days.map(d => d.lavoroId)).size === 1;
+  const L = intestazione(days, title);
+  days.forEach(d => {
+    L.push('', '', cap(fmtDate(d.data)) + (unico ? '' : ` - ${lavName(getLav(d.lavoroId))}`), ...corpoGiornata(d));
+  });
+  L.push('', ...riepilogo(days, title, true).split('\n').slice(intestazione(days, title).length));
   return L.join('\n');
 }
 const PLUR = {colazione:'Colazioni', pranzo:'Pranzi', cena:'Cene', taxi:'Taxi / NCC', carburante:'Carburante', parcheggio:'Parcheggi', pedaggi:'Pedaggi', bagaglio:'Bagagli extra', altro:'Altro'};
@@ -410,40 +421,36 @@ function speseRighe(t){ // [{l, txt}] una riga per voce, con importi sommati
     return {l: PLUR[s.k], txt: parts.join(' + ')};
   });
 }
-function riepilogo(days, title){
+function riepilogo(days, title, senzaGiorni){
   const t = totali(days);
   const unico = new Set(days.map(d => d.lavoroId)).size === 1;
-  const L = [`*📊 RIEPILOGO · ${title}*`];
-  if (days.length) L.push(`📅 ${lavRange(days)}`);
-  if (S.settings.nome) L.push(`🙋 ${S.settings.nome}`);
-  L.push('');
-  days.forEach(d => {
-    L.push(`*${cap(fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'}))}*${unico ? '' : ' · ' + lavName(getLav(d.lavoroId))}`);
+  const L = intestazione(days, title);
+  if (!senzaGiorni) L.push('');
+  if (!senzaGiorni) days.forEach(d => {
     const parts = [];
-    if (T(d,'call') || T(d,'wrap')) parts.push(`${T(d,'call') || '?'}→${T(d,'wrap') || '?'}`);
+    if (T(d,'call') || T(d,'wrap')) parts.push(`${T(d,'call') || '?'}-${T(d,'wrap') || '?'}`);
     const ol = oreLavorate(d); if (ol != null) parts.push(fmtH(ol));
     const pr = d.spese.pranzo, ce = d.spese.cena;
     if (pr?.on && (pr.fornito || pr.v)) parts.push(`pranzo ${pr.fornito ? 'fornito' : eur(pr.v)}`);
     if (ce?.on && (ce.fornito || ce.v)) parts.push(`cena ${ce.fornito ? 'fornita' : eur(ce.v)}`);
-    if (parts.length) L.push('   ' + parts.join(' · '));
+    L.push(`${cap(fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'}))}${unico ? '' : ' ' + lavName(getLav(d.lavoroId))}: ${parts.join(', ') || '-'}`);
   });
-  // Spese una per una (con numero progressivo da scrivere sullo scontrino), poi totale per voce
-  const EMO = {colazione:'☕', pranzo:'🍝', cena:'🍽️', taxi:'🚕', carburante:'⛽', parcheggio:'🅿️', pedaggi:'🛣️', bagaglio:'🧳', altro:'🧾'};
+  // Spese una per una, con numero progressivo da scrivere sullo scontrino cartaceo
   let nScontr = 0;
   SPESE.forEach(s => {
     const voci = days.filter(d => { const x = d.spese[s.k]; return x?.on && (x.fornito || (x.v !== '' && x.v != null)); });
     if (!voci.length) return;
-    L.push('', `*${EMO[s.k]} ${PLUR[s.k].toUpperCase()}*`);
+    L.push('', PLUR[s.k]);
     voci.forEach(d => {
       const x = d.spese[s.k], dt = fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'});
-      if (x.fornito) L.push(`• ${dt} · fornit${['cena', 'colazione'].includes(s.k) ? 'a' : 'o'} dalla produzione`);
-      else L.push(`• ${dt} · ${eur(x.v)} · scontrino n° ${++nScontr}${x.nota ? ` (${x.nota})` : ''}`);
+      if (x.fornito) L.push(`${dt}: fornit${['cena', 'colazione'].includes(s.k) ? 'a' : 'o'} dalla produzione`);
+      else L.push(`${dt}: ${eur(x.v)} (scontrino n. ${++nScontr}${x.nota ? `, ${x.nota}` : ''})`);
     });
-    L.push(`Totale ${PLUR[s.k].toLowerCase()}: *${eur(t.voci[s.k].tot)}*`);
+    L.push(`Totale ${PLUR[s.k].toLowerCase()}: ${eur(t.voci[s.k].tot)}`);
   });
-  L.push('', '*TOTALI*', `Giornate: ${t.giorni}`, `Ore lavorate: ${fmtH(t.ore)}`);
-  if (nScontr) L.push(`Scontrini allegati: ${nScontr}`);
-  L.push(`*Totale spese: ${eur(t.spese)}*`);
+  L.push('', 'Totali', `Giornate: ${t.giorni}`, `Ore lavorate: ${fmtH(t.ore)}`);
+  if (nScontr) L.push(`Scontrini: ${nScontr}`);
+  L.push(`Totale spese: ${eur(t.spese)}`);
   return L.join('\n');
 }
 
@@ -526,7 +533,7 @@ function gcalUrl(d){
     const endDay = toMin(end) < toMin(first) ? addDays(d.data, 1).replace(/-/g, '') : ymd;
     dates = `${ymd}T${first.replace(':', '')}00/${endDay}T${end.replace(':', '')}00`;
   } else dates = `${ymd}/${addDays(d.data, 1).replace(/-/g, '')}`;
-  const p = new URLSearchParams({action:'TEMPLATE', text:`🎬 ${[d.produzione, d.prodotto].filter(Boolean).join(' – ') || 'Set'}`, dates, details: messaggio(d), location: d.loc?.addr || (d.loc?.lat ? `${d.loc.lat},${d.loc.lng}` : '')});
+  const p = new URLSearchParams({action:'TEMPLATE', text:[d.produzione, d.prodotto].filter(Boolean).join(' - ') || 'Set', dates, details: messaggio(d), location: d.loc?.addr || (d.loc?.lat ? `${d.loc.lat},${d.loc.lng}` : '')});
   return 'https://calendar.google.com/calendar/render?' + p.toString();
 }
 
@@ -931,7 +938,7 @@ function showMsg(title, text){
 }
 function exportSheet(days, title, fname){
   const riep = riepilogo(days, title);
-  const det = days.map(messaggio).join('\n\n━━━━━━━━━━━━━━\n\n') + '\n\n━━━━━━━━━━━━━━\n\n' + riep;
+  const det = dettaglio(days, title);
   const bg = sheet(`<h3>${esc(title)} · ${days.length} ${days.length === 1 ? 'giornata' : 'giornate'}</h3>
     <button class="it" data-close data-x="show-r">${ic('copy')} Messaggio da copiare · riepilogo e scontrini</button>
     <button class="it" data-close data-x="show-d">${ic('copy')} Messaggio da copiare · tutte le giornate</button>
@@ -1083,12 +1090,6 @@ function renderSettings(){
   $('#bar').innerHTML = '';
   const st = S.settings;
   $('#app').innerHTML = `
-    <div class="card2">
-      <h3>Il tuo nome</h3>
-      <p>Compare nei messaggi e nei riepiloghi che invii.</p>
-      <div class="box"><input data-f="set.nome" value="${esc(st.nome)}" placeholder="Nome e cognome"></div>
-    </div>
-
     <div class="card2">
       <h3>Voci predefinite</h3>
       <p>Orari: ${st.defOrari.map(k => esc(OK[k]?.l)).filter(Boolean).join(', ') || '—'}</p>
