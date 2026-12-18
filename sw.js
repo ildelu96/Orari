@@ -1,5 +1,5 @@
 // Service worker di Orari Set: app installabile e utilizzabile anche senza rete sul set.
-const CACHE = 'orari-set-v17';
+const CACHE = 'orari-set-v18';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

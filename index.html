@@ -545,7 +545,12 @@ function riepilogo(days, title, senzaGiorni){
   if (!senzaGiorni) L.push('');
   if (!senzaGiorni) days.forEach(d => {
     const parts = [];
-    if (T(d,'call') || T(d,'wrap')) parts.push(`${T(d,'call') || '?'}-${T(d,'wrap') || '?'}`);
+    // door to door: partenza, call, wrap, ritorno (senza ripetere orari uguali)
+    const g = inizioFine(d), c = T(d,'call'), w = T(d,'wrap');
+    if (g && g[0] !== c) parts.push(`partenza ${g[0]}`);
+    if (c) parts.push(`call ${c}`);
+    if (w) parts.push(`wrap ${w}`);
+    if (g && g[1] !== w) parts.push(`ritorno ${g[1]}`);
     SPESE.forEach(s => { const x = d.spese[s.k]; if (x?.on && (x.fornito || x.v)) parts.push(`${s.l.toLowerCase()} ${x.fornito ? `fornit${['cena', 'colazione'].includes(s.k) ? 'a' : 'o'}` : eur(x.v)}`); });
     L.push(`${cap(fmtDate(d.data, {weekday:'short', day:'2-digit', month:'2-digit'}))}${unico ? '' : ' ' + lavName(getLav(d.lavoroId))}: ${parts.join(', ') || '-'}`);
   });
