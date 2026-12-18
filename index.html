@@ -553,39 +553,43 @@ function riepilogo(days, title, senzaGiorni){
 }
 
 /* ================= TABELLA (CSV / Google Sheets) ================= */
-function headers(){
-  const h = ['ID', 'Data', 'Giorno', 'Produzione', 'Prodotto', 'Ruolo', 'Location', 'Coordinate'];
+// Colonne possibili, nell'ordine; nel foglio e nel CSV compaiono solo quelle con almeno un dato.
+// Niente location, ore calcolate o straordinari (come nei messaggi).
+function colonne(){
+  const h = ['Data', 'Giorno', 'Produzione', 'Prodotto', 'Ruolo'];
   ORARI.forEach(o => { if (o.via) h.push(o.l + ' partenza', o.l + ' arrivo'); else h.push(o.l); if (o.info) h.push(o.l + ' (dettagli)'); });
-  h.push('Altri orari', 'Ore lavorate', 'Pause', 'Giornata totale');
+  h.push('Altri orari');
   SPESE.forEach(s => h.push(s.l + ' €'));
-  h.push('Totale spese €', 'Note spese', 'Note', 'Aggiornato');
+  h.push('Totale spese €', 'Note spese', 'Note');
   return h;
 }
-function row(d, forCsv){
-  const n = v => forCsv ? num(v).toFixed(2).replace('.', ',') : Math.round(num(v) * 100) / 100;
-  const r = [d.id, d.data, cap(fmtDate(d.data, {weekday:'long'})), d.produzione, d.prodotto, d.ruolo, d.loc?.addr || '', d.loc?.lat ? `${d.loc.lat}, ${d.loc.lng}` : ''];
-  ORARI.forEach(o => { r.push(T(d, o.k)); if (o.via) r.push(d.orari[o.k]?.on ? (d.orari[o.k].t2 || '') : ''); if (o.info) r.push(d.orari[o.k]?.on ? (d.orari[o.k].info || '') : ''); });
-  r.push(d.custom.filter(c => c.t || c.t2 || c.info).map(c => `${c.l} ${c.t}${c.via && c.t2 ? '-' + c.t2 : ''}${c.info ? ' ' + c.info : ''}`).join(' | '));
-  const ol = oreLavorate(d), gt = giornataTot(d);
-  r.push(ol == null ? '' : fmtH(ol), pause(d) ? fmtH(pause(d)) : '', gt == null ? '' : fmtH(gt));
-  SPESE.forEach(s => { const x = d.spese[s.k]; r.push(!x?.on ? '' : x.fornito ? 'fornito' : (x.v === '' ? '' : n(x.v))); });
-  r.push(n(speseTot(d)));
-  r.push(SPESE.filter(s => d.spese[s.k]?.on && d.spese[s.k].nota).map(s => `${s.l}: ${d.spese[s.k].nota}`).join(' | '));
-  r.push(d.note, new Date(d.updated).toLocaleString('it-IT'));
+const MONEY = () => [...SPESE.map(s => s.l + ' €'), 'Totale spese €'];
+function record(d){ // {colonna: valore} con i soli campi compilati
+  const r = {};
+  const put = (k, v) => { if (v !== '' && v != null) r[k] = v; };
+  const [y, m, g] = d.data.split('-');
+  put('Data', `${g}/${m}/${y}`); put('Giorno', cap(fmtDate(d.data, {weekday:'long'})));
+  put('Produzione', d.produzione); put('Prodotto', d.prodotto); put('Ruolo', d.ruolo);
+  ORARI.forEach(o => {
+    const x = d.orari[o.k]; if (!x?.on) return;
+    if (o.via) { put(o.l + ' partenza', x.t); put(o.l + ' arrivo', x.t2); } else put(o.l, x.t);
+    if (o.info) put(o.l + ' (dettagli)', x.info);
+  });
+  put('Altri orari', d.custom.filter(c => c.t || c.t2 || c.info).map(c => `${c.l} ${c.t || ''}${c.via && c.t2 ? '-' + c.t2 : ''}${c.info ? ' ' + c.info : ''}`.trim()).join(' | '));
+  SPESE.forEach(s => { const x = d.spese[s.k]; if (!x?.on) return; if (x.fornito) put(s.l + ' €', 'fornito'); else if (x.v !== '' && x.v != null) put(s.l + ' €', Math.round(num(x.v) * 100) / 100); });
+  if (SPESE.some(s => d.spese[s.k]?.on && !d.spese[s.k].fornito && d.spese[s.k].v !== '' && d.spese[s.k].v != null)) put('Totale spese €', Math.round(speseTot(d) * 100) / 100);
+  put('Note spese', SPESE.filter(s => d.spese[s.k]?.on && d.spese[s.k].nota).map(s => `${s.l}: ${d.spese[s.k].nota}`).join(' | '));
+  put('Note', d.note);
   return r;
 }
 function csv(days){
   const q = v => { v = String(v ?? ''); return /[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
-  const h = headers(), rows = [h, ...days.map(d => row(d, true))];
-  if (days.length > 1) { // riga finale con le somme
-    const t = totali(days), tot = h.map(() => '');
-    const n = v => v.toFixed(2).replace('.', ',');
-    tot[h.indexOf('Data')] = 'TOTALE';
-    tot[h.indexOf('Giorno')] = `${t.giorni} giornate`;
-    tot[h.indexOf('Ore lavorate')] = fmtH(t.ore);
-    SPESE.forEach(s => { const v = t.voci[s.k]; if (v && (v.n || v.forniti)) tot[h.indexOf(s.l + ' €')] = n(v.tot); });
-    tot[h.indexOf('Totale spese €')] = n(t.spese);
-    rows.push(tot);
+  const recs = days.map(record), money = MONEY();
+  const h = colonne().filter(c => recs.some(r => r[c] !== undefined));
+  const cell = (c, v) => v === undefined ? '' : (money.includes(c) && typeof v === 'number') ? v.toFixed(2).replace('.', ',') : v;
+  const rows = [h, ...recs.map(r => h.map(c => cell(c, r[c])))];
+  if (days.length > 1 && h.includes('Totale spese €')) { // riga finale: solo le somme delle spese
+    rows.push(h.map(c => c === 'Data' ? 'TOTALE' : money.includes(c) && recs.some(r => typeof r[c] === 'number') ? cell(c, recs.reduce((t, r) => t + (typeof r[c] === 'number' ? r[c] : 0), 0)) : ''));
   }
   return '\ufeff' + rows.map(r => r.map(q).join(';')).join('\r\n');
 }
@@ -617,15 +621,16 @@ async function testSheets(){
     const r = await fetch(url);
     const j = await r.json();
     if (!j.ok) throw 0;
+    if (j.v !== 2) { toast('⚠️ Collegato, ma il codice nel foglio è la versione vecchia: ricopialo (Copia codice) e fai Gestisci deployment → Nuova versione.', 9000); return; }
     toast(`✅ Collegato al foglio "${j.foglio || 'Google'}"`, 4000);
   } catch(e) {
     toast('❌ Google non risponde: rifai il deployment come App web con accesso "Chiunque" e incolla il nuovo link /exec. Se hai incollato il codice prima di oggi, ricopialo: è stato aggiornato.', 9000);
   }
 }
-async function syncSheets(days, quiet){
+async function syncSheets(days, quiet, full){
   const url = S.settings.webhook.trim(), err = checkUrl(url);
   if (err) { if (!quiet) { toast('❌ ' + err, 5000); if (location.hash !== '#/impostazioni') location.hash = '#/impostazioni'; } return false; }
-  const body = JSON.stringify({headers: headers(), rows: days.map(d => row(d, false))});
+  const body = JSON.stringify({v: 2, full: !!full, order: colonne(), money: MONEY(), rows: days.map(d => ({id: d.id, ...record(d)}))});
   try {
     const r = await fetch(url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body});
     const j = await r.json().catch(() => ({}));
@@ -992,7 +997,7 @@ document.addEventListener('click', async e => {
     // impostazioni
     case 'copyscript': copy(APPS_SCRIPT, 'Codice copiato'); break;
     case 'testsync': testSheets(); break;
-    case 'syncall': syncSheets([...S.days].sort((x, y) => x.data.localeCompare(y.data))); break;
+    case 'syncall': if (confirm('Il foglio "Orari" diventerà uguale all\'app: le righe che nell\'app non ci sono (es. prove) verranno tolte. Continuare?')) syncSheets([...S.days].sort((x, y) => x.data.localeCompare(y.data)), false, true); break;
     case 'csvall': shareFile('orari-tutti.csv', csv([...S.days].sort((x, y) => x.data.localeCompare(y.data))), 'text/csv'); break;
     case 'backup': download(`orari-set-backup-${today()}.json`, JSON.stringify({app:'orari-set', v:2, lavori:S.lavori, days:S.days, settings:S.settings}, null, 1), 'application/json'); break;
     case 'restore': $('#restoreFile').click(); break;
@@ -1196,9 +1201,9 @@ function ask(title, ph, cb){
 }
 
 /* ================= IMPOSTAZIONI ================= */
-const APPS_SCRIPT = `// Orari Set → Google Sheets
-// Riceve le giornate dall'app e le scrive nel foglio "Orari"
-// (aggiorna la riga se la giornata esiste già, altrimenti la aggiunge).
+const APPS_SCRIPT = `// Orari Set -> Google Sheets (versione 2)
+// Scrive le giornate nel foglio "Orari" mostrando solo le colonne compilate.
+// Ogni invio aggiorna le giornate già presenti (colonna ID, nascosta) e aggiunge le nuove.
 function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -1206,23 +1211,45 @@ function doPost(e) {
     const data = JSON.parse(e.postData.contents);
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sh = ss.getSheetByName('Orari') || ss.insertSheet('Orari');
-    if (sh.getLastRow() === 0) {
-      sh.appendRow(data.headers);
-      sh.setFrozenRows(1);
-      sh.getRange(1, 1, 1, data.headers.length).setFontWeight('bold');
-    } else {
-      sh.getRange(1, 1, 1, data.headers.length).setValues([data.headers]);
+    // giornate già nel foglio
+    const rng = sh.getDataRange(), val = rng.getValues(), txt = rng.getDisplayValues();
+    const head = txt.length ? txt[0] : [];
+    const byId = {}, ids = [];
+    for (let i = 1; i < txt.length; i++) {
+      const o = {};
+      head.forEach((h, j) => { if (txt[i][j] !== '') o[h] = val[i][j] instanceof Date ? txt[i][j] : val[i][j]; });
+      const id = String(o.ID || '');
+      if (id && !byId[id]) { byId[id] = o; ids.push(id); }
     }
-    const n = sh.getLastRow() - 1;
-    const ids = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(r => String(r[0])) : [];
+    // giornate inviate dall'app (sostituiscono quelle con lo stesso ID)
     (data.rows || []).forEach(r => {
-      const i = ids.indexOf(String(r[0]));
-      if (i >= 0) sh.getRange(i + 2, 1, 1, r.length).setValues([r]);
-      else { sh.appendRow(r); ids.push(String(r[0])); }
+      const o = { ID: r.id };
+      Object.keys(r).forEach(k => { if (k !== 'id') o[k] = r[k]; });
+      if (!byId[r.id]) ids.push(r.id);
+      byId[r.id] = o;
     });
-    if (data.rows && data.rows.length) {
-      sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).sort(2);
+    if (!data.order) return out({ ok: true, rows: 0 });
+    // "Invia tutte le giornate": il foglio diventa uguale all'app (le righe tolte dall'app spariscono)
+    if (data.full) {
+      const keep = {}; (data.rows || []).forEach(r => keep[r.id] = true);
+      for (let i = ids.length - 1; i >= 0; i--) if (!keep[ids[i]]) ids.splice(i, 1);
     }
+    // solo le colonne con almeno un dato, nell'ordine dell'app
+    const cols = ['ID'].concat(data.order).filter(h => h === 'ID' || ids.some(id => byId[id][h] !== undefined && byId[id][h] !== ''));
+    const iso = s => { const m = String(s).match(/(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : String(s); };
+    ids.sort((a, b) => iso(byId[a].Data).localeCompare(iso(byId[b].Data)));
+    const rows = [cols].concat(ids.map(id => cols.map(h => byId[id][h] === undefined ? '' : byId[id][h])));
+    sh.clear();
+    if (sh.getMaxColumns() > 0) sh.showColumns(1, sh.getMaxColumns());
+    const all = sh.getRange(1, 1, rows.length, cols.length);
+    all.setNumberFormat('@');
+    cols.forEach((h, j) => { if ((data.money || []).indexOf(h) >= 0 && rows.length > 1) sh.getRange(2, j + 1, rows.length - 1, 1).setNumberFormat('#,##0.00 [$€]'); });
+    all.setValues(rows);
+    sh.getRange(1, 1, 1, cols.length).setFontWeight('bold').setBackground('#000000').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    sh.setFrozenColumns(Math.min(cols.length, 2));
+    sh.autoResizeColumns(1, cols.length);
+    sh.hideColumns(1);
     return out({ ok: true, rows: (data.rows || []).length });
   } catch (err) {
     return out({ ok: false, error: String(err) });
@@ -1231,7 +1258,7 @@ function doPost(e) {
   }
 }
 function doGet() {
-  return out({ ok: true, foglio: SpreadsheetApp.getActiveSpreadsheet().getName() });
+  return out({ ok: true, v: 2, foglio: SpreadsheetApp.getActiveSpreadsheet().getName() });
 }
 function out(o) {
   return ContentService.createTextOutput(JSON.stringify(o))
