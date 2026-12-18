@@ -72,7 +72,12 @@ details.pick[open] summary{border-bottom:1px solid #262626;margin-bottom:10px}
 details.pick .chips{padding-bottom:12px}
 
 .rowlbl{display:flex;align-items:center;justify-content:space-between;text-transform:uppercase;color:var(--muted);font-size:14.5px;letter-spacing:.4px;margin:16px 2px 8px}
-.rowlbl .del{background:none;border:0;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+.rowlbl .rb{display:flex;align-items:center;gap:2px}
+.rowlbl .mv{background:none;border:1px solid #2e2e2e;color:#fff;width:34px;height:30px;border-radius:8px;display:grid;place-items:center;padding:0}
+.rowlbl .mv svg{width:18px;height:18px}
+.rowlbl .mv:disabled{opacity:.25}
+.rowlbl .mv:active{background:var(--acc);border-color:var(--acc)}
+.rowlbl .del{margin-left:6px;background:none;border:0;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.4px}
 .info{margin-top:6px!important;min-height:46px}
 .info input{font-size:15px;padding:10px 0}
 
@@ -287,6 +292,7 @@ const I = {
   film:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 12h4M3 16h4M17 8h4M17 12h4M17 16h4"/>',
   now:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   dup:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11M14.5 11.5v6M11.5 14.5h6"/>',
+  up2:'<path d="m6 15 6-6 6 6"/>', down2:'<path d="m6 9 6 6 6-6"/>', sort:'<path d="M3 6h11M3 12h8M3 18h5M17 4v16M14 17l3 3 3-3"/>',
   left:'<path d="M15 18l-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
 };
 const ic = (n, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${I[n]}</svg>`;
@@ -348,11 +354,38 @@ function giornataTot(d){
 }
 const pause = d => (span(T(d,'pausa1'), T(d,'fine_pausa1')) || 0) + (span(T(d,'pausa2'), T(d,'fine_pausa2')) || 0);
 const speseTot = d => SPESE.reduce((s, o) => { const x = d.spese[o.k]; return s + (x?.on && !x.fornito ? num(x.v) : 0); }, 0);
-function orariList(d){ // [{l, t, info}] voci attive con orario, nell'ordine
-  const out = [];
-  ORARI.forEach(o => { const x = d.orari[o.k]; if (x?.on && (x.t || x.info)) out.push({l:o.l, t:x.t, info:x.info}); });
-  d.custom.forEach(c => { if (c.t || c.info) out.push({l:c.l, t:c.t, info:c.info}); });
-  return out;
+// Ordine degli orari della giornata: d.ordine contiene 'o:<voce>' e 'c:<id personalizzata>'.
+// Una voce appena attivata va al suo posto naturale; l'utente può poi spostarla.
+function ordine(d){
+  d.custom.forEach(c => c.id ||= uid());
+  const att = new Set([...ORARI.filter(o => d.orari[o.k]?.on).map(o => 'o:' + o.k), ...d.custom.map(c => 'c:' + c.id)]);
+  const ord = (d.ordine || []).filter((k, i, a) => att.has(k) && a.indexOf(k) === i);
+  ORARI.forEach((o, i) => {
+    const k = 'o:' + o.k; if (!att.has(k) || ord.includes(k)) return;
+    const next = ORARI.slice(i + 1).map(x => 'o:' + x.k).find(x => ord.includes(x));
+    if (next) ord.splice(ord.indexOf(next), 0, k); else ord.push(k);
+  });
+  d.custom.forEach(c => { if (!ord.includes('c:' + c.id)) ord.push('c:' + c.id); });
+  d.ordine = ord; return ord;
+}
+function voce(d, k){ // {l, t, info, path, def} per una chiave dell'ordine
+  if (k[0] === 'o') { const o = OK[k.slice(2)], x = d.orari[o.k]; return {l: o.l, t: x.t, info: x.info, path: 'orari.' + o.k, ph: o.info}; }
+  const i = d.custom.findIndex(c => c.id === k.slice(2)), c = d.custom[i];
+  return {l: c.l, t: c.t, info: c.info, path: 'custom.' + i, ph: 'Dettagli (facoltativo)', custom: true};
+}
+function ordinaPerOrario(d){
+  const ord = ordine(d), tm = k => toMin(voce(d, k).t);
+  const con = ord.filter(k => tm(k) != null).sort((a, b) => tm(a) - tm(b)), senza = ord.filter(k => tm(k) == null);
+  if (con.length > 1) { // giornata a cavallo della mezzanotte: si parte dopo il buco più lungo
+    // di base la giornata va dal primo orario all'ultimo; si "ruota" solo se dentro c'è un buco più lungo della notte
+    let best = 0, gap = tm(con[0]) - tm(con.at(-1)) + 1440;
+    con.slice(0, -1).forEach((k, i) => { const g = tm(con[i + 1]) - tm(k); if (g > gap) { gap = g; best = i + 1; } });
+    con.push(...con.splice(0, best));
+  }
+  d.ordine = [...con, ...senza];
+}
+function orariList(d){ // [{l, t, info}] voci attive con orario, nell'ordine scelto
+  return ordine(d).map(k => voce(d, k)).filter(v => v.t || v.info);
 }
 
 /* ================= MESSAGGIO ================= */
@@ -654,14 +687,16 @@ function renderEdit(){
     <button class="ib" data-a="more" aria-label="Altre azioni">${ic('dots')}</button>`;
   const allOrari = ORARI.map(o => `<button class="chip ${d.orari[o.k]?.on ? 'on' : ''}" data-a="togo" data-k="${o.k}">${d.orari[o.k]?.on ? ic('check') : ''}${esc(o.l)}</button>`).join('');
   const allSpese = SPESE.map(s => `<button class="chip ${d.spese[s.k]?.on ? 'on' : ''}" data-a="togs" data-k="${s.k}">${d.spese[s.k]?.on ? ic('check') : ''}${esc(s.l)}</button>`).join('');
-  const orariHtml = ORARI.filter(o => d.orari[o.k]?.on).map(o => {
-    const x = d.orari[o.k];
-    return `<div class="rowlbl"><span>${esc(o.l)}</span><button class="del" data-a="togo" data-k="${o.k}">Rimuovi</button></div>
-      ${timeBox(`orari.${o.k}.t`, x.t, o.l)}
-      ${o.info ? `<div class="box info"><input data-f="orari.${o.k}.info" value="${esc(x.info || '')}" placeholder="${esc(o.info)}"></div>` : ''}`;
-  }).join('') + d.custom.map((c, i) => `<div class="rowlbl"><span>${esc(c.l)}</span><button class="del" data-a="delc" data-i="${i}">Rimuovi</button></div>
-      ${timeBox(`custom.${i}.t`, c.t, c.l)}
-      <div class="box info"><input data-f="custom.${i}.info" value="${esc(c.info || '')}" placeholder="Dettagli (facoltativo)"></div>`).join('');
+  const ord = ordine(d);
+  const orariHtml = ord.map((k, i) => {
+    const v = voce(d, k);
+    return `<div class="rowlbl" data-row="${k}"><span>${esc(v.l)}</span><span class="rb">
+        <button class="mv" data-a="mv" data-k="${k}" data-dir="-1" ${i ? '' : 'disabled'} aria-label="Sposta su">${ic('up2')}</button>
+        <button class="mv" data-a="mv" data-k="${k}" data-dir="1" ${i < ord.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">${ic('down2')}</button>
+        <button class="del" data-a="${v.custom ? 'delc' : 'togo'}" data-k="${k.slice(2)}">Rimuovi</button></span></div>
+      ${timeBox(v.path + '.t', v.t, v.l)}
+      ${v.ph ? `<div class="box info"><input data-f="${v.path}.info" value="${esc(v.info || '')}" placeholder="${esc(v.ph)}"></div>` : ''}`;
+  }).join('') + (ord.length > 1 ? `<div style="margin-top:12px"><button class="btn sm ghost" data-a="sortt">${ic('sort')} Ordina per orario</button></div>` : '');
   const speseHtml = SPESE.filter(s => d.spese[s.k]?.on).map(s => {
     const x = d.spese[s.k];
     return `<div class="rowlbl"><span>${esc(s.l)}</span><button class="del" data-a="togs" data-k="${s.k}">Rimuovi</button></div>
@@ -802,7 +837,16 @@ document.addEventListener('click', async e => {
       const k = b.dataset.k; d.spese[k] ??= {on:false, v:'', nota:'', fornito:false}; d.spese[k].on = !d.spese[k].on; touch(); renderEditKeep(); break;
     }
     case 'addc': ask('Nuova voce orario', 'Es. Arrivo stazione, Trucco, Fitting…', l => { d.custom.push({l, t:'', info:''}); touch(); renderEditKeep(); }); break;
-    case 'delc': d.custom.splice(+b.dataset.i, 1); touch(); renderEditKeep(); break;
+    case 'delc': d.custom = d.custom.filter(c => c.id !== b.dataset.k); touch(); renderEditKeep(); break;
+    case 'mv': {
+      const ord = ordine(d), k = b.dataset.k, i = ord.indexOf(k), j = i + (+b.dataset.dir);
+      if (j < 0 || j >= ord.length) break;
+      const before = document.querySelector(`[data-row="${k}"]`).getBoundingClientRect().top;
+      [ord[i], ord[j]] = [ord[j], ord[i]]; d.ordine = ord; touch(); renderEditKeep();
+      const row = document.querySelector(`[data-row="${k}"]`); window.scrollBy(0, row.getBoundingClientRect().top - before);
+      break;
+    }
+    case 'sortt': ordinaPerOrario(d); touch(); renderEditKeep(); toast('Orari messi in ordine'); break;
     case 'now': setPath(d, b.dataset.f, nowHM()); touch(); renderEditKeep(); break;
     case 'cleart': setPath(d, b.dataset.f, ''); touch(); renderEditKeep(); break;
     case 'clearloc': d.loc = {addr:'', lat:null, lng:null}; touch(); renderEditKeep(); break;
