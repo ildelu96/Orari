@@ -602,9 +602,29 @@ async function shareFile(name, text, type){
   } catch(e) { if (e.name === 'AbortError') return; }
   download(name, text, type);
 }
+function checkUrl(url){
+  if (!url) return 'Incolla prima il link dell\'app web (Impostazioni → Google Sheets)';
+  if (!/^https:\/\/script\.google\.com\/macros\//.test(url)) return 'Link sbagliato: deve iniziare con https://script.google.com/macros/… (non è il link del foglio né dell\'editor)';
+  if (/\/dev(\?|$)/.test(url)) return 'Hai copiato il link di prova (/dev): serve quello che finisce con /exec';
+  if (!/\/exec(\?|$)/.test(url)) return 'Il link deve finire con /exec';
+  return '';
+}
+async function testSheets(){
+  const url = S.settings.webhook.trim(), err = checkUrl(url);
+  if (err) { toast('❌ ' + err, 5000); return; }
+  toast('Provo il collegamento…', 8000);
+  try {
+    const r = await fetch(url);
+    const j = await r.json();
+    if (!j.ok) throw 0;
+    toast(`✅ Collegato al foglio "${j.foglio || 'Google'}"`, 4000);
+  } catch(e) {
+    toast('❌ Google non risponde: rifai il deployment come App web con accesso "Chiunque" e incolla il nuovo link /exec. Se hai incollato il codice prima di oggi, ricopialo: è stato aggiornato.', 9000);
+  }
+}
 async function syncSheets(days, quiet){
-  const url = S.settings.webhook.trim();
-  if (!url) { if (!quiet) { toast('Imposta prima il collegamento a Google Sheets'); location.hash = '#/impostazioni'; } return false; }
+  const url = S.settings.webhook.trim(), err = checkUrl(url);
+  if (err) { if (!quiet) { toast('❌ ' + err, 5000); if (location.hash !== '#/impostazioni') location.hash = '#/impostazioni'; } return false; }
   const body = JSON.stringify({headers: headers(), rows: days.map(d => row(d, false))});
   try {
     const r = await fetch(url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body});
@@ -971,7 +991,7 @@ document.addEventListener('click', async e => {
 
     // impostazioni
     case 'copyscript': copy(APPS_SCRIPT, 'Codice copiato'); break;
-    case 'testsync': syncSheets([], false); break;
+    case 'testsync': testSheets(); break;
     case 'syncall': syncSheets([...S.days].sort((x, y) => x.data.localeCompare(y.data))); break;
     case 'csvall': shareFile('orari-tutti.csv', csv([...S.days].sort((x, y) => x.data.localeCompare(y.data))), 'text/csv'); break;
     case 'backup': download(`orari-set-backup-${today()}.json`, JSON.stringify({app:'orari-set', v:2, lavori:S.lavori, days:S.days, settings:S.settings}, null, 1), 'application/json'); break;
@@ -1210,6 +1230,9 @@ function doPost(e) {
     lock.releaseLock();
   }
 }
+function doGet() {
+  return out({ ok: true, foglio: SpreadsheetApp.getActiveSpreadsheet().getName() });
+}
 function out(o) {
   return ContentService.createTextOutput(JSON.stringify(o))
     .setMimeType(ContentService.MimeType.JSON);
@@ -1243,10 +1266,13 @@ function renderSettings(){
       <h3>${ic('sheet','').replace('<svg','<svg style="width:18px;height:18px;vertical-align:-3px;color:var(--acc)"')} Salvataggio su Google Sheets</h3>
       <p>Collega un tuo foglio Google: ogni giornata viene salvata (o aggiornata) come riga nel foglio <b>Orari</b>. Si fa una volta sola:</p>
       <ol>
-        <li>Apri <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> e dai un nome al foglio (es. "Orari Set").</li>
-        <li>Menu <b>Estensioni → Apps Script</b>. Cancella il contenuto e incolla il codice qui sotto, poi salva (💾).</li>
-        <li><b>Esegui il deployment → Nuovo deployment</b> → ingranaggio → <b>App web</b>. Esegui come: <b>Me</b>. Chi ha accesso: <b>Chiunque</b>. Conferma e autorizza con il tuo account.</li>
-        <li>Copia l'<b>URL dell'app web</b> (finisce con <code>/exec</code>) e incollalo qui sotto.</li>
+        <li>Apri <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> dal computer e dai un nome al foglio (es. "Orari Set").</li>
+        <li>Menu <b>Estensioni → Apps Script</b>. Cancella tutto, incolla il codice qui sotto e salva (icona 💾). <b>Non</b> premere "Esegui": darebbe errore, è normale.</li>
+        <li>In alto a destra, tasto blu <b>Esegui il deployment → Nuovo deployment</b>. Accanto a "Seleziona tipo" tocca l'ingranaggio ⚙️ e scegli <b>App web</b>.</li>
+        <li>Esegui come: <b>Me</b>. Chi ha accesso: <b>Chiunque</b> (non "Solo io" e non "Chiunque abbia un account Google"). Premi <b>Esegui il deployment</b>.</li>
+        <li>Premi <b>Autorizza accesso</b> e scegli il tuo account. Se compare "Google non ha verificato questa app": <b>Avanzate → Vai a … (non sicuro)</b> → <b>Consenti</b>. È il tuo script, sul tuo foglio.</li>
+        <li>Copia l'<b>URL</b> sotto "App web" (finisce con <code>/exec</code>), incollalo qui sotto e premi <b>Prova collegamento</b>.</li>
+        <li>Se modifichi il codice: <b>Esegui il deployment → Gestisci deployment</b> → matita ✏️ → Versione: <b>Nuova versione</b> → Esegui il deployment.</li>
       </ol>
       <button class="btn sm ghost" data-a="copyscript">${ic('copy')} Copia codice</button>
       <pre class="code">${esc(APPS_SCRIPT)}</pre>
