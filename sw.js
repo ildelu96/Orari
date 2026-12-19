@@ -1,5 +1,5 @@
 // Service worker di Orari Set: app installabile e utilizzabile anche senza rete sul set.
-const CACHE = 'orari-set-v19';
+const CACHE = 'orari-set-v20';
 const SHELL = ['./', './index.html', './app.js', './app.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -14,7 +14,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || url.pathname.endsWith('/oauth.html') || url.pathname.endsWith('/oauth.js')) return; // ritorno da Google: sempre dalla rete
   // pagina, codice e stile: prima la rete (così gli aggiornamenti arrivano subito), senza rete la copia salvata
   const page = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('.html');
   if (page || /\.(js|css)$/.test(url.pathname)) {

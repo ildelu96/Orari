@@ -52,12 +52,13 @@ function load(){
   s.lavori ||= [];
   s.tab ||= 'lavori';
   s.settings = Object.assign({
-    nome:'', webhook:'', autoSync:false,
+    nome:'', driveId:'',
     strTariffa:'15', strBonus:'15', strSoglia:'8', strNotte:'22',
     defOrari: ORARI.filter(o => o.def).map(o => o.k),
     defSpese: SPESE.filter(o => o.def).map(o => o.k),
   }, s.settings || {});
-  if (!/^[0-9a-f]{32}$/.test(s.settings.chiave || '')) s.settings.chiave = nuovaChiave();
+  ['webhook', 'autoSync', 'chiave'].forEach(k => delete s.settings[k]); // vecchio collegamento a Google Sheets
+  if (!s.deleted || typeof s.deleted !== 'object' || Array.isArray(s.deleted)) s.deleted = {}; // id eliminati → quando (per non farli ricomparire dal cloud)
   s.month ||= today().slice(0,7);
   return s;
 }
@@ -66,7 +67,7 @@ let saveT;
 function save(){ clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
 function saveNow(){
   clearTimeout(saveT);
-  try { localStorage.setItem(KEY, JSON.stringify(S)); }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); cloudChanged(); }
   catch(e) { toast('❌ Memoria del browser piena: i dati non sono stati salvati. Fai un backup ed elimina le giornate vecchie.', 8000); }
 }
 window.addEventListener('pagehide', saveNow);
@@ -116,6 +117,7 @@ const I = {
   now:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   dup:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11M14.5 11.5v6M11.5 14.5h6"/>',
   up2:'<path d="m6 15 6-6 6 6"/>', down2:'<path d="m6 9 6 6 6-6"/>', sort:'<path d="M3 6h11M3 12h8M3 18h5M17 4v16M14 17l3 3 3-3"/>',
+  cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10.5 3.8 3.8 0 0 1 18 18z"/>',
   left:'<path d="M15 18l-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
 };
 const ic = (n, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${I[n]}</svg>`;
@@ -132,10 +134,11 @@ function lavRange(days){
   return a === b ? f(a, 1) : `dal ${f(a, a.slice(0,4) !== b.slice(0,4))} al ${f(b, 1)}`;
 }
 function newLavoro(produzione, prodotto){
-  const l = {id: uid(), produzione: produzione.trim(), prodotto: (prodotto || '').trim(), created: Date.now(), archiviato: false};
+  const l = {id: uid(), produzione: produzione.trim(), prodotto: (prodotto || '').trim(), created: Date.now(), updated: Date.now(), archiviato: false};
   S.lavori.push(l); return l;
 }
-function applyLav(d, l){ d.lavoroId = l.id; d.produzione = l.produzione; d.prodotto = l.prodotto; }
+function applyLav(d, l){ d.lavoroId = l.id; d.produzione = l.produzione; d.prodotto = l.prodotto; d.updated = Date.now(); }
+const tomb = id => { S.deleted[id] = Date.now(); };
 function migrate(){ // giornate create prima dei lavori: raggruppate per nome una sola volta
   S.days.forEach(d => {
     if (d.lavoroId && getLav(d.lavoroId)) return;
@@ -367,7 +370,7 @@ function riepilogo(days, title, senzaGiorni){
   return L.join('\n');
 }
 
-/* ================= TABELLA (CSV / Google Sheets) ================= */
+/* ================= TABELLA (CSV) ================= */
 // Colonne possibili, nell'ordine; nel foglio e nel CSV compaiono solo quelle con almeno un dato.
 // Niente location, ore calcolate o straordinari (come nei messaggi).
 function colonne(){
@@ -421,50 +424,6 @@ async function shareFile(name, text, type){
   } catch(e) { if (e.name === 'AbortError') return; }
   download(name, text, type);
 }
-function checkUrl(url){
-  if (!url) return 'Incolla prima il link dell\'app web (Impostazioni → Google Sheets)';
-  if (!/^https:\/\/script\.google\.com\/macros\//.test(url)) return 'Link sbagliato: deve iniziare con https://script.google.com/macros/… (non è il link del foglio né dell\'editor)';
-  if (/\/dev(\?|$)/.test(url)) return 'Hai copiato il link di prova (/dev): serve quello che finisce con /exec';
-  if (!/\/exec(\?|$)/.test(url)) return 'Il link deve finire con /exec';
-  return '';
-}
-const ERR_CHIAVE = '❌ Il foglio ha una chiave diversa da questo telefono: ricopia il codice (Copia codice), incollalo in Apps Script e fai Gestisci deployment → Nuova versione.';
-async function testSheets(){
-  const url = S.settings.webhook.trim(), err = checkUrl(url);
-  if (err) { toast('❌ ' + err, 5000); return; }
-  toast('Provo il collegamento…', 8000);
-  try {
-    const r = await fetch(url + (url.includes('?') ? '&' : '?') + 'k=' + S.settings.chiave);
-    const j = await r.json();
-    if (j.error === 'chiave') { toast(ERR_CHIAVE, 9000); return; }
-    if (!j.ok) throw 0;
-    if (j.v !== 3) { toast('⚠️ Collegato, ma il codice nel foglio è la versione vecchia: ricopialo (Copia codice) e fai Gestisci deployment → Nuova versione.', 9000); return; }
-    toast(`✅ Collegato al foglio "${j.foglio || 'Google'}"`, 4000);
-  } catch(e) {
-    toast('❌ Google non risponde: rifai il deployment come App web con accesso "Chiunque" e incolla il nuovo link /exec. Se hai incollato il codice prima di oggi, ricopialo: è stato aggiornato.', 9000);
-  }
-}
-async function syncSheets(days, quiet, full){
-  const url = S.settings.webhook.trim(), err = checkUrl(url);
-  if (err) { if (!quiet) { toast('❌ ' + err, 5000); if (location.hash !== '#/impostazioni') location.hash = '#/impostazioni'; } return false; }
-  const body = JSON.stringify({v: 3, k: S.settings.chiave, full: !!full, order: colonne(), money: MONEY(), rows: days.map(d => ({id: d.id, ...record(d)}))});
-  let j;
-  try {
-    const r = await fetch(url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body});
-    j = await r.json();
-  } catch(e) {
-    // Risposta non leggibile (alcuni browser bloccano il redirect di Google): invio senza leggere la risposta.
-    // Le giornate hanno un ID, quindi un eventuale doppio invio aggiorna la stessa riga.
-    try {
-      await fetch(url, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body});
-      toast('📤 Inviato a Google Sheets', 3000); return true;
-    } catch(e2) { toast('❌ Invio a Google Sheets non riuscito: sei online?', 3500); return false; }
-  }
-  if (j?.error === 'chiave') { toast(ERR_CHIAVE, 9000); return false; }
-  if (j?.ok === false) { toast('❌ Il foglio ha risposto con un errore: ' + String(j.error || '').slice(0, 120), 6000); return false; }
-  toast(`✅ Salvato su Google Sheets (${days.length} ${days.length === 1 ? 'giornata' : 'giornate'})`, 3000);
-  return true;
-}
 function gcalUrl(d){
   const g = inizioFine(d), o = orariList(d).map(v => v.t || v.t2).filter(Boolean);
   const first = g ? g[0] : o[0], last = g ? g[1] : o[0];
@@ -516,7 +475,7 @@ function monthDays(){
 }
 function renderList(){
   $('#hdr').innerHTML = `<h1>${ic('film','') .replace('<svg','<svg style="width:22px;height:22px;vertical-align:-4px;color:var(--acc);margin-right:6px"')}Orari <small>Set</small></h1>
-    <button class="ib" data-a="settings" aria-label="Impostazioni">${ic('gear')}</button>`;
+    <span class="hb">${cloudBtn()}<button class="ib" data-a="settings" aria-label="Impostazioni">${ic('gear')}</button></span>`;
   const tabs = `<div class="tabs"><button class="tab ${S.tab === 'lavori' ? 'on' : ''}" data-a="tab" data-t="lavori">Lavori</button><button class="tab ${S.tab === 'mese' ? 'on' : ''}" data-a="tab" data-t="mese">Per mese</button></div>`;
   $('#bar').innerHTML = `<button class="fab" data-a="new" aria-label="Nuova giornata">${ic('plus')}</button>`;
   if (S.tab === 'lavori') { $('#app').innerHTML = tabs + lavoriList(); return; }
@@ -539,7 +498,6 @@ function renderList(){
     <div class="acts" style="margin-top:12px">
       <button class="btn sm ghost" data-a="sharemonth" ${days.length ? '' : 'disabled'}>${ic('chat')} Messaggio</button>
       <button class="btn sm ghost" data-a="csvmonth" ${days.length ? '' : 'disabled'}>${ic('dl')} CSV</button>
-      <button class="btn sm ghost" data-a="syncmonth" ${days.length ? '' : 'disabled'}>${ic('sheet')} Google Sheets</button>
       <button class="btn sm ghost" data-a="allmonths">${S.month === 'all' ? 'Mese corrente' : 'Mostra tutte'}</button>
     </div>
     ${days.length ? days.map(d => card(d)).join('') : `<div class="empty-st">${ic('alarm')}<div>Nessuna giornata in questo periodo.<br>Tocca <b>+</b> per aggiungerne una.</div></div>`}`;
@@ -566,7 +524,7 @@ function renderLavoro(){
   const l = curLav, days = lavDays(l.id), t = totali(days);
   $('#hdr').innerHTML = `<button class="ib" data-a="home" aria-label="Indietro">${ic('back')}</button>
     <h1>${esc(l.produzione || 'Lavoro')}</h1>
-    <button class="ib" data-a="lavmore" aria-label="Altre azioni">${ic('dots')}</button>`;
+    <span class="hb">${cloudBtn()}<button class="ib" data-a="lavmore" aria-label="Altre azioni">${ic('dots')}</button></span>`;
   const righe = speseRighe(t);
   $('#app').innerHTML = `
     <div class="ltitle"><h2>${esc(l.produzione || 'Senza produzione')}</h2><div>${esc(l.prodotto || '')}${l.prodotto ? ' · ' : ''}${esc(lavRange(days))}${l.archiviato ? ' · archiviato' : ''}</div></div>
@@ -580,7 +538,6 @@ function renderLavoro(){
     <div class="acts" style="margin-top:12px">
       <button class="btn sm ghost" data-a="sharelav" ${days.length ? '' : 'disabled'}>${ic('chat')} Messaggio</button>
       <button class="btn sm ghost" data-a="csvlav" ${days.length ? '' : 'disabled'}>${ic('dl')} CSV</button>
-      <button class="btn sm ghost" data-a="synclav" ${days.length ? '' : 'disabled'}>${ic('sheet')} Google Sheets</button>
     </div>
     ${days.length ? [...days].reverse().map(d => card(d, true)).join('') : `<div class="empty-st">${ic('alarm')}<div>Nessuna giornata in questo lavoro.<br>Tocca <b>+</b> per aggiungerne una.</div></div>`}`;
   $('#bar').innerHTML = `<button class="fab" data-a="newin" aria-label="Nuova giornata">${ic('plus')}</button>`;
@@ -725,7 +682,7 @@ function touch(){ cur.updated = Date.now(); save(); }
 document.addEventListener('input', e => {
   const t = e.target, f = t.dataset.f; if (!f) return;
   const v = t.type === 'checkbox' ? t.checked : t.value;
-  if (f.startsWith('set.')) { S.settings[f.slice(4)] = v; save(); return; }
+  if (f.startsWith('set.')) { S.settings[f.slice(4)] = v; S.settings.updated = Date.now(); save(); return; }
   if (!cur) return;
   if (f === 'data' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) { t.value = cur.data; return; }
   setPath(cur, f, v);
@@ -761,7 +718,6 @@ document.addEventListener('click', async e => {
     case 'openl': go('#/l/' + b.dataset.id); break;
     case 'sharelav': exportSheet(lavDays(curLav.id), lavName(curLav), slug(lavName(curLav))); break;
     case 'csvlav': shareFile(`orari-${slug(lavName(curLav))}.csv`, csv(lavDays(curLav.id)), 'text/csv'); break;
-    case 'synclav': syncSheets(lavDays(curLav.id)); break;
     case 'lavmore': lavMore(curLav); break;
     case 'chlav': pickLavoro(l => { applyLav(d, l); touch(); renderEditKeep(); }, d.lavoroId, 'Sposta la giornata nel lavoro…'); break;
     case 'prevm': case 'nextm': {
@@ -772,7 +728,6 @@ document.addEventListener('click', async e => {
     case 'allmonths': S.month = S.month === 'all' ? today().slice(0,7) : 'all'; save(); renderList(); break;
     case 'sharemonth': exportSheet(monthDays().reverse(), S.month === 'all' ? 'Tutte le giornate' : cap(monthLabel(S.month)), S.month === 'all' ? 'tutte' : S.month); break;
     case 'csvmonth': shareFile(`orari-${S.month === 'all' ? 'tutti' : S.month}.csv`, csv(monthDays().reverse()), 'text/csv'); break;
-    case 'syncmonth': syncSheets(monthDays().reverse()); break;
 
     // editor
     case 'togo': {
@@ -810,20 +765,20 @@ document.addEventListener('click', async e => {
     case 'done': {
       if (!getLav(d.lavoroId)) { toast('Scegli il lavoro'); break; }
       saveNow();
-      if (S.settings.autoSync && S.settings.webhook) syncSheets([d], true);
-      S.month = d.data.slice(0,7); save();
-      leaveEditor(); break;
+      S.month = d.data.slice(0,7); saveNow();
+      leaveEditor(); cloudAfterDone(); break;
     }
     case 'more': moreSheet(d); break;
 
     // impostazioni
-    case 'copyscript': copy(appsScript(), 'Codice copiato'); break;
-    case 'testsync': testSheets(); break;
-    case 'syncall': if (confirm('Il foglio "Orari" diventerà uguale all\'app: le righe che nell\'app non ci sono (es. prove) verranno tolte. Continuare?')) syncSheets([...S.days].sort((x, y) => x.data.localeCompare(y.data)), false, true); break;
+    case 'cloudbtn': cloudTap(); break;
+    case 'cloudon': cloudConnect(); break;
+    case 'cloudsync': cloudSync(false); break;
+    case 'cloudoff': if (confirm('Scollegare Google Drive? I dati restano sul telefono e nel tuo Drive.')) cloudOff(); break;
     case 'csvall': shareFile('orari-tutti.csv', csv([...S.days].sort((x, y) => x.data.localeCompare(y.data))), 'text/csv'); break;
-    case 'backup': download(`orari-set-backup-${today()}.json`, JSON.stringify({app:'orari-set', v:2, lavori:S.lavori, days:S.days, settings:S.settings}, null, 1), 'application/json'); break;
+    case 'backup': download(`orari-set-backup-${today()}.json`, JSON.stringify({app:'orari-set', v:3, lavori:S.lavori, days:S.days, deleted:S.deleted, settings:S.settings}, null, 1), 'application/json'); break;
     case 'restore': $('#restoreFile').click(); break;
-    case 'resetdef': S.settings.defOrari = ORARI.filter(o => o.def).map(o => o.k); S.settings.defSpese = SPESE.filter(o => o.def).map(o => o.k); saveNow(); toast('Voci predefinite ripristinate'); renderSettings(); break;
+    case 'resetdef': S.settings.defOrari = ORARI.filter(o => o.def).map(o => o.k); S.settings.defSpese = SPESE.filter(o => o.def).map(o => o.k); S.settings.updated = Date.now(); saveNow(); toast('Voci predefinite ripristinate'); renderSettings(); break;
   }
 });
 document.addEventListener('change', async e => {
@@ -835,6 +790,7 @@ document.addEventListener('change', async e => {
     if (!j || !Array.isArray(j.days)) throw 0;
     const days = j.days.map(cleanDay).filter(Boolean), lav = (Array.isArray(j.lavori) ? j.lavori : []).map(cleanLav).filter(Boolean);
     if (j.days.length && !days.length) throw 0;
+    [...days, ...lav].forEach(x => { if (S.deleted[x.id]) { delete S.deleted[x.id]; x.updated = Date.now(); } });
     days.forEach(d => { const i = S.days.findIndex(x => x.id === d.id); if (i >= 0) S.days[i] = d; else S.days.push(d); });
     lav.forEach(l => { const i = S.lavori.findIndex(x => x.id === l.id); if (i >= 0) S.lavori[i] = l; else S.lavori.push(l); });
     cleanSettings(j.settings);
@@ -853,7 +809,8 @@ const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const cObj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 function cleanLav(l){
   if (!l || typeof l !== 'object' || !RX_ID.test(l.id)) return null;
-  return {id: l.id, produzione: cStr(l.produzione, 200), prodotto: cStr(l.prodotto, 200), created: cNum(l.created, 1e15) || Date.now(), archiviato: l.archiviato === true};
+  const created = cNum(l.created, 1e15) || Date.now();
+  return {id: l.id, produzione: cStr(l.produzione, 200), prodotto: cStr(l.prodotto, 200), created, updated: cNum(l.updated, 1e15) || created, archiviato: l.archiviato === true};
 }
 function cleanDay(d){
   if (!d || typeof d !== 'object' || !RX_ID.test(d.id)) return null;
@@ -889,13 +846,7 @@ function cleanSettings(st){
   ['strTariffa', 'strBonus', 'strSoglia', 'strNotte'].forEach(k => { const v = cStr(st[k], 10); if (v && isFinite(parseFloat(v.replace(',', '.')))) T0[k] = v; });
   if (Array.isArray(st.defOrari)) T0.defOrari = st.defOrari.filter(k => typeof k === 'string' && own(OK, k));
   if (Array.isArray(st.defSpese)) T0.defSpese = st.defSpese.filter(k => SPESE.some(s => s.k === k));
-  if (typeof st.autoSync === 'boolean') T0.autoSync = st.autoSync;
-  // collegamento a Google Sheets: solo un link di Apps Script valido, e mai al posto di uno già impostato e diverso
-  const w = cStr(st.webhook, 300).trim();
-  if (w && !checkUrl(w) && (!T0.webhook || T0.webhook === w)) {
-    T0.webhook = w;
-    if (/^[0-9a-f]{32}$/.test(st.chiave || '')) T0.chiave = st.chiave;
-  }
+  if (!T0.driveId && RX_CLIENT.test(st.driveId || '')) T0.driveId = st.driveId;
 }
 
 function gps(){
@@ -938,7 +889,6 @@ function shareSheet(d){
     <button class="it" data-close data-x="wa">${ic('chat')} WhatsApp</button>
     <button class="it" data-close data-x="mail">${ic('mail')} Email</button>
     <button class="it" data-close data-x="native">${ic('share')} Altre app…</button>
-    <button class="it" data-close data-x="sheets">${ic('sheet')} Salva su Google Sheets</button>
     <button class="it" data-close data-x="gcal">${ic('cal')} Aggiungi a Google Calendar</button>`);
   bg.addEventListener('click', e => {
     const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
@@ -946,7 +896,6 @@ function shareSheet(d){
     if (x === 'mail') location.href = `mailto:?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(msg)}`;
     if (x === 'native') shareText(msg, subj);
     if (x === 'show') showMsg(`${cap(fmtDate(d.data, {weekday:'short', day:'numeric', month:'short'}))} · ${d.produzione}`, msg);
-    if (x === 'sheets') syncSheets([d]);
     if (x === 'gcal') openExt(gcalUrl(d));
   });
 }
@@ -1034,17 +983,18 @@ function lavMore(l){
         <div class="row"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" id="rs">Salva</button></div>`);
       $('#rs', b2).onclick = () => {
         const p = $('#rp', b2).value.trim(); if (!p) { toast('Inserisci la produzione'); return; }
-        l.produzione = p; l.prodotto = $('#rq', b2).value.trim();
+        l.produzione = p; l.prodotto = $('#rq', b2).value.trim(); l.updated = Date.now();
         lavDays(l.id).forEach(d => applyLav(d, l)); saveNow(); b2.remove(); renderLavoro(); toast('Lavoro aggiornato');
       };
     }
     if (x === 'merge') pickLavoro(dest => {
       if (!confirm(`Spostare ${n} ${n === 1 ? 'giornata' : 'giornate'} in "${lavName(dest)}" ed eliminare questo lavoro?`)) return;
       lavDays(l.id).forEach(d => applyLav(d, dest));
-      S.lavori = S.lavori.filter(y => y.id !== l.id); saveNow(); toast('Lavori uniti'); backTo('#/l/' + dest.id);
+      S.lavori = S.lavori.filter(y => y.id !== l.id); tomb(l.id); saveNow(); toast('Lavori uniti'); backTo('#/l/' + dest.id);
     }, null, 'Unisci in quale lavoro?', l.id);
-    if (x === 'arch') { l.archiviato = !l.archiviato; saveNow(); renderLavoro(); toast(l.archiviato ? 'Lavoro archiviato' : 'Lavoro riattivato'); }
+    if (x === 'arch') { l.archiviato = !l.archiviato; l.updated = Date.now(); saveNow(); renderLavoro(); toast(l.archiviato ? 'Lavoro archiviato' : 'Lavoro riattivato'); }
     if (x === 'del' && confirm(`Eliminare "${lavName(l)}" e ${n} ${n === 1 ? 'giornata' : 'giornate'}? Non si può annullare.`)) {
+      lavDays(l.id).forEach(d => tomb(d.id)); tomb(l.id);
       S.days = S.days.filter(d => d.lavoroId !== l.id); S.lavori = S.lavori.filter(y => y.id !== l.id); saveNow(); toast('Lavoro eliminato'); backTo('#/');
     }
   });
@@ -1064,11 +1014,11 @@ function moreSheet(d){
     }
     if (x === 'def') {
       S.settings.defOrari = Object.keys(d.orari).filter(k => d.orari[k].on && OK[k]);
-      S.settings.defSpese = Object.keys(d.spese).filter(k => d.spese[k].on);
+      S.settings.defSpese = Object.keys(d.spese).filter(k => d.spese[k].on); S.settings.updated = Date.now();
       saveNow(); toast('Le nuove giornate useranno queste voci');
     }
     if (x === 'csv') shareFile(`orari-${d.data}.csv`, csv([d]), 'text/csv');
-    if (x === 'del' && confirm('Eliminare questa giornata?')) { S.days = S.days.filter(y => y.id !== d.id); saveNow(); toast('Giornata eliminata'); cur = null; backTo(getLav(d.lavoroId) ? '#/l/' + d.lavoroId : '#/'); }
+    if (x === 'del' && confirm('Eliminare questa giornata?')) { S.days = S.days.filter(y => y.id !== d.id); tomb(d.id); saveNow(); toast('Giornata eliminata'); cur = null; backTo(getLav(d.lavoroId) ? '#/l/' + d.lavoroId : '#/'); }
   });
 }
 function ask(title, ph, cb){
@@ -1079,81 +1029,176 @@ function ask(title, ph, cb){
   $('[data-ok]', bg).onclick = ok; inp.onkeydown = e => e.key === 'Enter' && ok();
 }
 
-/* ================= IMPOSTAZIONI ================= */
-// Codice da incollare in Apps Script: contiene la chiave segreta di questo telefono,
-// così il foglio accetta solo le giornate inviate da questa app.
-const appsScript = () => `// Orari Set -> Google Sheets (versione 3)
-// Scrive le giornate nel foglio "Orari" mostrando solo le colonne compilate.
-// Ogni invio aggiorna le giornate già presenti (colonna ID, nascosta) e aggiunge le nuove.
-// CHIAVE: accetta solo l'app con la stessa chiave. Non condividerla.
-const CHIAVE = '${S.settings.chiave}';
-function doPost(e) {
-  let data;
-  try { data = JSON.parse(e.postData.contents); } catch (err) { return out({ ok: false, error: 'formato' }); }
-  if (!data || data.k !== CHIAVE) return out({ ok: false, v: 3, error: 'chiave' });
-  const lock = LockService.getScriptLock();
-  try {
-    lock.waitLock(20000);
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sh = ss.getSheetByName('Orari') || ss.insertSheet('Orari');
-    // giornate già nel foglio
-    const rng = sh.getDataRange(), val = rng.getValues(), txt = rng.getDisplayValues();
-    const head = txt.length ? txt[0] : [];
-    const byId = {}, ids = [];
-    for (let i = 1; i < txt.length; i++) {
-      const o = {};
-      head.forEach((h, j) => { if (txt[i][j] !== '') o[h] = val[i][j] instanceof Date ? txt[i][j] : val[i][j]; });
-      const id = String(o.ID || '');
-      if (id && !byId[id]) { byId[id] = o; ids.push(id); }
-    }
-    // giornate inviate dall'app (sostituiscono quelle con lo stesso ID)
-    (data.rows || []).forEach(r => {
-      const id = String(r.id || '');
-      if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return;
-      const o = { ID: id };
-      Object.keys(r).forEach(k => { if (k !== 'id') o[k] = r[k]; });
-      if (!byId[id]) ids.push(id);
-      byId[id] = o;
-    });
-    if (!Array.isArray(data.order)) return out({ ok: true, rows: 0 });
-    // "Invia tutte le giornate": il foglio diventa uguale all'app (le righe tolte dall'app spariscono)
-    if (data.full) {
-      const keep = {}; (data.rows || []).forEach(r => keep[String(r.id)] = true);
-      for (let i = ids.length - 1; i >= 0; i--) if (!keep[ids[i]]) ids.splice(i, 1);
-    }
-    // solo le colonne con almeno un dato, nell'ordine dell'app
-    const cols = ['ID'].concat(data.order.map(String)).filter(h => h === 'ID' || ids.some(id => byId[id][h] !== undefined && byId[id][h] !== ''));
-    const iso = s => { const m = String(s).match(/(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})/); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : String(s); };
-    ids.sort((a, b) => iso(byId[a].Data).localeCompare(iso(byId[b].Data)));
-    // un testo che inizia con = + - @ resta testo e non diventa una formula
-    const cella = v => v === undefined || v === null ? '' : typeof v === 'number' ? v : /^[=+\\-@]/.test(String(v)) ? "'" + v : String(v);
-    const rows = [cols].concat(ids.map(id => cols.map(h => cella(byId[id][h]))));
-    sh.clear();
-    if (sh.getMaxColumns() > 0) sh.showColumns(1, sh.getMaxColumns());
-    const all = sh.getRange(1, 1, rows.length, cols.length);
-    all.setNumberFormat('@');
-    cols.forEach((h, j) => { if ((data.money || []).indexOf(h) >= 0 && rows.length > 1) sh.getRange(2, j + 1, rows.length - 1, 1).setNumberFormat('#,##0.00 [$€]'); });
-    all.setValues(rows);
-    sh.getRange(1, 1, 1, cols.length).setFontWeight('bold').setBackground('#000000').setFontColor('#ffffff');
-    sh.setFrozenRows(1);
-    sh.setFrozenColumns(Math.min(cols.length, 2));
-    sh.autoResizeColumns(1, cols.length);
-    sh.hideColumns(1);
-    return out({ ok: true, v: 3, rows: (data.rows || []).length });
-  } catch (err) {
-    return out({ ok: false, v: 3, error: String(err) });
-  } finally {
-    lock.releaseLock();
+/* ================= CLOUD: GOOGLE DRIVE =================
+   Tutti i dati in un file privato nella cartella nascosta dell'app su Google Drive (appDataFolder):
+   l'app vede solo quel file, e il file non compare tra i documenti del Drive.
+   Accesso con il tuo account Google (token di 1 ora, solo sul telefono, mai nel backup).
+   Più dispositivi: le giornate si uniscono, per ognuna vince la modifica più recente;
+   le eliminazioni sono ricordate così non ricompaiono. */
+const RX_CLIENT = /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
+const DRIVE_FILE = 'orari-set.json';
+const CK = 'orari-set-cloud', TK = 'orari-set-token', OK_STATE = 'orari-set-oauth';
+const SYNC_SET = ['strTariffa', 'strBonus', 'strSoglia', 'strNotte', 'defOrari', 'defSpese', 'updated'];
+// stato del cloud su questo dispositivo (fuori dai dati e dal backup)
+function cloudSt(){ let c = {}; try { c = JSON.parse(localStorage.getItem(CK)) || {}; } catch(e) {} return c; }
+function cloudSet(o){ localStorage.setItem(CK, JSON.stringify(Object.assign(cloudSt(), o))); }
+const cloudOn = () => !!(cloudSt().on && RX_CLIENT.test(S.settings.driveId || ''));
+function token(){ try { const t = JSON.parse(localStorage.getItem(TK)); return t && t.exp > Date.now() + 60000 ? t.t : null; } catch(e) { return null; } }
+function hashStr(str){ let h = 5381; for (let i = 0; i < str.length; i++) h = (h * 33 ^ str.charCodeAt(i)) >>> 0; return h.toString(36) + str.length; }
+function cloudDoc(){ return {app:'orari-set', v:3, days:S.days, lavori:S.lavori, deleted:S.deleted, settings:Object.fromEntries(SYNC_SET.map(k => [k, S.settings[k]]))}; }
+const docHash = () => hashStr(JSON.stringify([S.days, S.lavori, S.deleted, SYNC_SET.map(k => S.settings[k])]));
+let cloudBusy = false, cloudT;
+const cloudPending = () => cloudOn() && docHash() !== cloudSt().hash;
+function cloudChanged(){ // dopo ogni salvataggio: invio automatico qualche secondo dopo l'ultima modifica
+  if (!cloudOn() || cloudBusy) return;
+  clearTimeout(cloudT);
+  if (!cloudPending()) { cloudPaint(); return; }
+  if (token() && navigator.onLine !== false) cloudT = setTimeout(() => cloudSync(true), 3000);
+  cloudPaint();
+}
+// pulsante nell'intestazione: nuvola bianca = tutto salvato, puntino rosso = da salvare / da collegare
+function cloudBtn(){
+  if (!cloudOn()) return '';
+  const p = cloudPending() || !token();
+  return `<button class="ib cl ${cloudBusy ? 'busy' : ''}" data-a="cloudbtn" aria-label="Google Drive">${ic('cloud')}${p ? '<i></i>' : ''}</button>`;
+}
+function cloudPaint(){ const b = $('#hdr [data-a=cloudbtn]'); if (b) b.outerHTML = cloudBtn(); const t = $('#cloudstato'); if (t) t.textContent = cloudStato(); }
+function cloudStato(){
+  const c = cloudSt();
+  if (cloudBusy) return 'Sincronizzazione in corso…';
+  const ult = c.last ? `Ultimo salvataggio: ${new Date(c.last).toLocaleString('it-IT', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}.` : 'Mai sincronizzato.';
+  return ult + (cloudPending() ? ' Ci sono modifiche da salvare.' : ' Tutto salvato.') + (token() ? '' : ' Accesso a Google da rinnovare: tocca la nuvola.');
+}
+function cloudTap(){
+  if (!token()) { cloudLogin(false); return; }
+  cloudSync(false);
+}
+// Accesso a Google: la pagina va su Google e torna (oauth.html). Con "silenzioso" non chiede nulla se hai già dato il permesso.
+function cloudLogin(silent, back){
+  if (!RX_CLIENT.test(S.settings.driveId || '')) { toast('Inserisci prima l\'ID client (Impostazioni → Cloud)'); go('#/impostazioni'); return; }
+  if (navigator.onLine === false) { toast('Sei offline: il cloud si aggiornerà quando torna la rete'); return; }
+  saveNow();
+  const st = nuovaChiave();
+  localStorage.setItem(OK_STATE, JSON.stringify({s: st, back: back ?? location.hash, silent: !!silent, t: Date.now()}));
+  const p = new URLSearchParams({client_id: S.settings.driveId, redirect_uri: new URL('oauth.html', location.href).href,
+    response_type: 'token', scope: DRIVE_SCOPE, state: st, include_granted_scopes: 'true'});
+  if (silent) p.set('prompt', 'none');
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p;
+}
+function cloudConnect(){
+  const id = ($('#driveid')?.value || S.settings.driveId || '').trim();
+  if (!RX_CLIENT.test(id)) { toast('ID client non valido: deve finire con .apps.googleusercontent.com', 5000); return; }
+  S.settings.driveId = id; cloudSet({on: true, silentFail: false}); saveNow(); cloudLogin(false, '#/impostazioni');
+}
+function cloudOff(){ clearTimeout(cloudT); localStorage.removeItem(TK); localStorage.removeItem(CK); toast('Google Drive scollegato'); route(); }
+// all'avvio: risultato dell'accesso, poi sincronizzazione (o accesso veloce automatico)
+function cloudStart(){
+  const err = localStorage.getItem('orari-set-oauth-err');
+  if (err) {
+    localStorage.removeItem('orari-set-oauth-err');
+    if (err === 'silent') cloudSet({silentFail: true});
+    else toast(err === 'access_denied' ? 'Accesso a Google annullato' : err === 'scope' ? 'Serve il permesso per i dati dell\'app su Drive: riprova e lascia la spunta' : 'Accesso a Google non riuscito: riprova', 5000);
+  }
+  if (!cloudOn()) return;
+  if (token()) { if (localStorage.getItem('orari-set-oauth-ok')) { localStorage.removeItem('orari-set-oauth-ok'); cloudSet({silentFail: false}); } cloudSync(true); return; }
+  const c = cloudSt();
+  // accesso veloce (1 secondo, senza domande) al massimo ogni 10 minuti; se Google chiede qualcosa, si aspetta il tocco sulla nuvola
+  if (!c.silentFail && navigator.onLine !== false && Date.now() - (c.bounce || 0) > 600000) { cloudSet({bounce: Date.now()}); cloudLogin(true); }
+}
+function cloudAfterDone(){
+  if (cloudOn() && !token() && cloudPending() && !cloudSt().silentFail && navigator.onLine !== false && Date.now() - (cloudSt().bounce || 0) > 60000) {
+    cloudSet({bounce: Date.now()}); setTimeout(() => cloudLogin(true), 300);
   }
 }
-function doGet(e) {
-  if (!e || !e.parameter || e.parameter.k !== CHIAVE) return out({ ok: false, v: 3, error: 'chiave' });
-  return out({ ok: true, v: 3, foglio: SpreadsheetApp.getActiveSpreadsheet().getName() });
+window.addEventListener('online', () => cloudOn() && token() && cloudSync(true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && cloudOn() && token()) cloudSync(true); });
+
+async function gapi(method, url, body, type){
+  const r = await fetch(url, {method, headers: Object.assign({Authorization: 'Bearer ' + token()}, type ? {'Content-Type': type} : {}), body});
+  if (r.status === 401) { localStorage.removeItem(TK); throw new Error('login'); }
+  if (!r.ok) throw new Error('drive ' + r.status);
+  return r;
 }
-function out(o) {
-  return ContentService.createTextOutput(JSON.stringify(o))
-    .setMimeType(ContentService.MimeType.JSON);
-}`;
+// unisce i dati del cloud con quelli del telefono; vince la modifica più recente
+function cloudMerge(R){
+  R = cObj(R);
+  const del = {...S.deleted};
+  Object.entries(cObj(R.deleted)).forEach(([k, v]) => { if (RX_ID.test(k) && typeof v === 'number' && isFinite(v)) del[k] = Math.max(del[k] || 0, v); });
+  const join = (loc, rem, clean) => {
+    const m = new Map(loc.map(x => [x.id, x]));
+    (Array.isArray(rem) ? rem : []).map(clean).filter(Boolean).forEach(x => { const l = m.get(x.id); if (!l || (x.updated || 0) > (l.updated || 0)) m.set(x.id, x); });
+    return [...m.values()].filter(x => !(del[x.id] >= (x.updated || 0)));
+  };
+  S.days = join(S.days, R.days, cleanDay);
+  S.lavori = join(S.lavori, R.lavori, cleanLav);
+  S.deleted = del;
+  const rs = cObj(R.settings);
+  if (typeof rs.updated === 'number' && rs.updated > (S.settings.updated || 0)) { cleanSettings(rs); S.settings.updated = rs.updated; }
+  migrate(); // giornate di un lavoro che non c'è più: nuovo lavoro, mai perse
+}
+async function cloudSync(quiet){
+  if (!cloudOn() || cloudBusy) return;
+  if (!token()) { if (!quiet) cloudLogin(false); return; }
+  clearTimeout(cloudT); cloudBusy = true; cloudPaint();
+  try {
+    let id = cloudSt().fileId, remote = null;
+    if (!id) {
+      const r = await gapi('GET', 'https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=files(id,modifiedTime)&q=' + encodeURIComponent(`name='${DRIVE_FILE}' and trashed=false`));
+      id = (await r.json()).files?.[0]?.id || null;
+    }
+    if (id) {
+      try { remote = await (await gapi('GET', `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`)).json(); }
+      catch(e) { if (e.message !== 'drive 404') throw e; id = null; }
+    }
+    const before = docHash(), curId = cur?.id;
+    if (remote) cloudMerge(remote);
+    const body = JSON.stringify(cloudDoc());
+    const remoteHash = remote ? hashStr(JSON.stringify(cObj(remote).days ? [remote.days, remote.lavori, remote.deleted, SYNC_SET.map(k => cObj(remote.settings)[k])] : 0)) : '';
+    if (!id) {
+      const b = 'orari' + nuovaChiave();
+      const multi = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name: DRIVE_FILE, parents: ['appDataFolder']})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`;
+      id = (await (await gapi('POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', multi, 'multipart/related; boundary=' + b)).json()).id;
+    } else if (docHash() !== remoteHash) {
+      await gapi('PATCH', `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(id)}?uploadType=media`, body, 'application/json');
+    }
+    cloudBusy = false;
+    localStorage.setItem(KEY, JSON.stringify(S));
+    cloudSet({fileId: id, last: Date.now(), hash: docHash()});
+    if (docHash() !== before) { // arrivate modifiche da un altro dispositivo
+      if (curId) { cur = getDay(curId); if (!cur) { toast('Questa giornata è stata eliminata su un altro dispositivo'); backTo('#/'); } else if (!document.activeElement?.dataset?.f) renderEditKeep(); }
+      else route();
+    }
+    if (!quiet) toast('Salvato su Google Drive');
+  } catch(e) {
+    cloudBusy = false;
+    if (e.message === 'login') { if (!quiet) cloudLogin(false); }
+    else if (!quiet) toast(navigator.onLine === false ? 'Sei offline: salverò su Drive quando torna la rete' : 'Google Drive non risponde, riprovo più tardi', 4000);
+  }
+  cloudPaint();
+}
+function cloudCard(){
+  const on = cloudOn(), id = S.settings.driveId || '';
+  const origin = location.origin, redirect = new URL('oauth.html', location.href).href;
+  return `<div class="card2">
+      <h3>${ic('cloud','').replace('<svg','<svg style="width:18px;height:18px;vertical-align:-3px;color:var(--acc)"')} Cloud · Google Drive</h3>
+      ${on ? `<p id="cloudstato">${esc(cloudStato())}</p>
+      <p style="color:var(--muted)">Ogni modifica viene salvata da sola sul tuo Google Drive, in un file privato che vede solo questa app. Sull'altro telefono o sul computer apri l'app, collega lo stesso account e ritrovi tutto.</p>
+      <div class="acts"><button class="btn sm" data-a="cloudsync">${ic('cloud')} Sincronizza ora</button><button class="btn sm ghost" data-a="cloudoff">Scollega</button></div>`
+      : `<p>Salva tutti i dati (lavori, giornate, spese, impostazioni) sul tuo Google Drive, in automatico. Si configura una volta sola, meglio dal computer:</p>
+      <ol>
+        <li>Apri <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> e crea un progetto (nome: "Orari Set").</li>
+        <li>Cerca <b>Google Drive API</b> in alto e premi <b>Abilita</b>.</li>
+        <li>Menu <b>API e servizi → Schermata consenso OAuth</b> (o "Google Auth Platform"): tipo <b>Esterno</b>, nome app "Orari Set", la tua email; salva. Poi in <b>Pubblico</b> premi <b>Pubblica app</b> (così l'accesso non scade dopo 7 giorni).</li>
+        <li><b>Credenziali → Crea credenziali → ID client OAuth</b> → tipo <b>Applicazione web</b>.<br>Origini JavaScript autorizzate: <code>${esc(origin)}</code><br>URI di reindirizzamento autorizzati: <code>${esc(redirect)}</code></li>
+        <li>Copia l'<b>ID client</b> (finisce con <code>.apps.googleusercontent.com</code>), incollalo qui sotto e premi <b>Collega Google Drive</b>. Se compare "Google non ha verificato questa app": <b>Avanzate → Vai a Orari Set</b>. È la tua app.</li>
+      </ol>
+      <div class="box"><input id="driveid" value="${esc(id)}" placeholder="123456-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></div>
+      <div class="acts" style="margin-top:12px"><button class="btn sm pri" data-a="cloudon">${ic('cloud')} Collega Google Drive</button></div>`}
+    </div>`;
+}
+
+/* ================= IMPOSTAZIONI ================= */
 function renderSettings(){
   $('#hdr').innerHTML = `<button class="ib" data-a="back" aria-label="Indietro">${ic('back')}</button><h1>Impostazioni</h1>`;
   $('#bar').innerHTML = '';
@@ -1161,7 +1206,7 @@ function renderSettings(){
   $('#app').innerHTML = `
     <div class="card2">
       <h3>Straordinari</h3>
-      <p>Calcolati come nel tuo foglio Excel e visibili solo nell'app: non finiscono mai nei messaggi, nel CSV o su Google Sheets.</p>
+      <p>Calcolati come nel tuo foglio Excel e visibili solo nell'app: non finiscono mai nei messaggi o nel CSV.</p>
       <div class="fld">
         <label class="sub">Tariffa oraria (€)</label><div class="box"><input type="number" inputmode="decimal" data-f="set.strTariffa" value="${esc(st.strTariffa)}"></div>
         <label class="sub" style="margin-top:8px">Bonus ore al mese</label><div class="box"><input type="number" inputmode="decimal" data-f="set.strBonus" value="${esc(st.strBonus)}"></div>
@@ -1179,28 +1224,7 @@ function renderSettings(){
       <button class="btn sm ghost" data-a="resetdef">Ripristina voci di fabbrica</button>
     </div>
 
-    <div class="card2">
-      <h3>${ic('sheet','').replace('<svg','<svg style="width:18px;height:18px;vertical-align:-3px;color:var(--acc)"')} Salvataggio su Google Sheets</h3>
-      <p>Collega un tuo foglio Google: ogni giornata viene salvata (o aggiornata) come riga nel foglio <b>Orari</b>. Si fa una volta sola:</p>
-      <ol>
-        <li>Apri <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> dal computer e dai un nome al foglio (es. "Orari Set").</li>
-        <li>Menu <b>Estensioni → Apps Script</b>. Cancella tutto, incolla il codice qui sotto e salva (icona 💾). <b>Non</b> premere "Esegui": darebbe errore, è normale.</li>
-        <li>In alto a destra, tasto blu <b>Esegui il deployment → Nuovo deployment</b>. Accanto a "Seleziona tipo" tocca l'ingranaggio ⚙️ e scegli <b>App web</b>.</li>
-        <li>Esegui come: <b>Me</b>. Chi ha accesso: <b>Chiunque</b> (non "Solo io" e non "Chiunque abbia un account Google"). Premi <b>Esegui il deployment</b>.</li>
-        <li>Premi <b>Autorizza accesso</b> e scegli il tuo account. Se compare "Google non ha verificato questa app": <b>Avanzate → Vai a … (non sicuro)</b> → <b>Consenti</b>. È il tuo script, sul tuo foglio.</li>
-        <li>Copia l'<b>URL</b> sotto "App web" (finisce con <code>/exec</code>), incollalo qui sotto e premi <b>Prova collegamento</b>.</li>
-        <li>Se modifichi il codice: <b>Esegui il deployment → Gestisci deployment</b> → matita ✏️ → Versione: <b>Nuova versione</b> → Esegui il deployment.</li>
-      </ol>
-      <button class="btn sm ghost" data-a="copyscript">${ic('copy')} Copia codice</button>
-      <pre class="code">${esc(appsScript())}</pre>
-      <div class="box"><input data-f="set.webhook" value="${esc(st.webhook)}" placeholder="https://script.google.com/macros/s/…/exec" inputmode="url"></div>
-      <label class="chk"><input type="checkbox" data-f="set.autoSync" ${st.autoSync ? 'checked' : ''}> Invia automaticamente quando tocco "Fatto"</label>
-      <div class="acts" style="margin-top:12px">
-        <button class="btn sm" data-a="testsync">Prova collegamento</button>
-        <button class="btn sm" data-a="syncall">${ic('up')} Invia tutte le giornate</button>
-      </div>
-      <p style="color:var(--muted)">Il codice contiene una chiave segreta di questo telefono: il foglio accetta solo le giornate inviate da qui, anche se qualcuno scopre il link. Non condividere il codice né il link. Se cambi telefono usa Backup e Ripristina: la chiave viene ripresa dal backup.</p>
-    </div>
+${cloudCard()}
 
     <div class="card2">
       <h3>Esporta e backup</h3>
@@ -1211,11 +1235,12 @@ function renderSettings(){
         <button class="btn sm" data-a="restore">${ic('up')} Ripristina</button>
       </div>
       <input type="file" id="restoreFile" accept="application/json,.json" hidden>
-      <p style="color:var(--muted)">I dati sono salvati solo nel browser di questo dispositivo, non su server esterni: fai un backup o collega Google Sheets per non perderli. Il file di backup contiene anche il link e la chiave di Google Sheets: tienilo per te.</p>
+      <p style="color:var(--muted)">Senza cloud i dati sono salvati solo nel browser di questo dispositivo: collega Google Drive (qui sopra) o fai un backup per non perderli.</p>
     </div>`;
 }
 
 /* ================= AVVIO ================= */
 migrate();
 route();
+cloudStart();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

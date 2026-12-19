@@ -174,3 +174,8 @@ pre.code{background:#161616;border-radius:8px;padding:10px;font:12px/1.4 ui-mono
 .msgv .foot .in{max-width:620px;margin:0 auto;display:flex;gap:8px}
 .msgv .foot .btn{padding:15px 14px;font-size:16px}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#fff;color:#000;padding:10px 16px;border-radius:10px;font-size:14.5px;z-index:60;box-shadow:0 4px 14px #0008;max-width:90vw;text-align:center;animation:f .2s}
+.hb{display:flex;align-items:center;gap:2px}
+.ib.cl{position:relative}
+.ib.cl i{position:absolute;top:8px;right:7px;width:9px;height:9px;border-radius:50%;background:var(--acc);border:2px solid var(--bg2)}
+.ib.cl.busy svg{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
