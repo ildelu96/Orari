@@ -1117,7 +1117,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && cl
 async function gapi(method, url, body, type){
   const r = await fetch(url, {method, headers: Object.assign({Authorization: 'Bearer ' + token()}, type ? {'Content-Type': type} : {}), body});
   if (r.status === 401) { localStorage.removeItem(TK); throw new Error('login'); }
-  if (!r.ok) throw new Error('drive ' + r.status);
+  if (!r.ok) {
+    let why = ''; try { const j = await r.json(); why = [j.error?.message, ...(j.error?.errors || []).map(e => e.reason), ...(j.error?.details || []).map(d => d.reason)].filter(Boolean).join(' '); } catch(e) {}
+    const err = new Error('drive ' + r.status); err.why = why; throw err;
+  }
   return r;
 }
 // unisce i dati del cloud con quelli del telefono; vince la modifica più recente
@@ -1173,7 +1176,9 @@ async function cloudSync(quiet){
   } catch(e) {
     cloudBusy = false;
     if (e.message === 'login') { if (!quiet) cloudLogin(false); }
-    else if (!quiet) toast(navigator.onLine === false ? 'Sei offline: salverò su Drive quando torna la rete' : 'Google Drive non risponde, riprovo più tardi', 4000);
+    else if (/accessNotConfigured|SERVICE_DISABLED|has not been used|is disabled/i.test(e.why || '')) toast('❌ La Google Drive API non è abilitata nel progetto: apri console.cloud.google.com, scegli il progetto Orari Set, cerca "Google Drive API" e premi Abilita. Poi aspetta 2-3 minuti e tocca la nuvola.', 12000);
+    else if (/insufficient|scope/i.test(e.why || '')) { toast('Serve il permesso per Google Drive: accedi di nuovo e lascia la spunta', 6000); localStorage.removeItem(TK); cloudPaint(); }
+    else if (!quiet) toast(navigator.onLine === false ? 'Sei offline: salverò su Drive quando torna la rete' : `❌ Google Drive ha risposto con un errore${e.message.startsWith('drive') ? ' (' + e.message.slice(6) + ')' : ''}${e.why ? ': ' + e.why.slice(0, 160) : ''}`, 9000);
   }
   cloudPaint();
 }
