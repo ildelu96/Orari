@@ -269,3 +269,12 @@ h1.brand:hover .ciak .top{animation:spclap .45s cubic-bezier(.6,0,.3,1.6)}
 .sheet{border-radius:22px 22px 0 0}
 .sheet::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:#333;margin:2px auto 6px}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+.seg{display:flex;gap:6px;background:#000;border:1px solid #2a2a2a;border-radius:12px;padding:4px;margin-top:6px}
+.seg button{flex:1;border:0;background:none;color:var(--muted);font-weight:700;font-size:17px;padding:11px;border-radius:9px}
+.seg button.on{background:linear-gradient(180deg,#f0262d,#c90f15);color:#fff}
+.step{display:flex;align-items:center;gap:10px;margin-top:6px}
+.step b{flex:1;text-align:center;font-size:22px;background:#000;border:1px solid #2a2a2a;border-radius:12px;padding:9px}
+.step button{width:52px;height:50px;border-radius:12px;border:1px solid #333;background:#1a1a1a;color:#fff;font-size:26px;line-height:1}
+.step button:active{background:var(--acc)}
+.step button:disabled{opacity:.3}
+.dc .cw{line-height:1.5}

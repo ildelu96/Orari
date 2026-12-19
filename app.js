@@ -454,7 +454,7 @@ function route(){
   else if (h === '#/impostazioni') { cur = null; renderSettings(); }
   else { cur = null; renderList(); }
   window.scrollTo(0, 0);
-  const a = $('#app'); a.classList.remove('enter'); void a.offsetWidth; a.classList.add('enter');
+  const a = $('#app'); a.classList.remove('enter'); void a.offsetWidth; a.classList.add('enter'); clearTimeout(route.t); route.t = setTimeout(() => a.classList.remove('enter'), 700);
 }
 // Pila di navigazione: "indietro" torna alla schermata precedente senza accumulare pagine
 const nh = h => (h === '#/' || h === '#') ? '' : h;
@@ -557,7 +557,8 @@ function card(d, inLav, k = 0){
   const dt = new Date(d.data + 'T12:00');
   const wd = dt.toLocaleDateString('it-IT', {weekday:'short'}).replace('.', ''), mo = dt.toLocaleDateString('it-IT', {month:'short'}).replace('.', '');
   // linea del tempo door to door: partenza → ritorno, sotto call e wrap
-  const cw = [c && `Call <b>${esc(c)}</b>`, w && `Wrap <b>${esc(w)}</b>`].filter(Boolean).join('<i></i>');
+  const pz = [['pausa1', 'fine_pausa1'], ['pausa2', 'fine_pausa2']].map(([x, y]) => T(d, x) && `Pausa <b>${esc(T(d, x))}${T(d, y) ? '-' + esc(T(d, y)) : ''}</b>`);
+  const cw = [c && `Call <b>${esc(c)}</b>`, ...pz, w && `Wrap <b>${esc(w)}</b>`].filter(Boolean).join('<i></i>');
   const line = g ? `<span class="tl2"><b>${esc(g[0])}</b><span class="ln"></span><b>${esc(g[1])}</b>${ol != null ? `<em>${fmtH(ol)}</em>` : ''}</span>`
     : (c || w ? '' : '<span class="no">Nessun orario</span>');
   const top = inLav ? (d.ruolo ? esc(d.ruolo) : '') : `${esc(d.produzione || 'Senza produzione')}${d.prodotto ? ` <small>· ${esc(d.prodotto)}</small>` : ''}`;
@@ -790,6 +791,11 @@ document.addEventListener('click', async e => {
     case 'csvall': shareFile('orari-tutti.csv', csv([...S.days].sort((x, y) => x.data.localeCompare(y.data))), 'text/csv'); break;
     case 'backup': download(`wrap-time-backup-${today()}.json`, JSON.stringify({app:'orari-set', v:3, lavori:S.lavori, days:S.days, deleted:S.deleted, settings:S.settings}, null, 1), 'application/json'); break;
     case 'restore': $('#restoreFile').click(); break;
+    case 'strtar': case 'strbon': {
+      if (a === 'strtar') S.settings.strTariffa = b.dataset.v;
+      else S.settings.strBonus = String(Math.max(0, Math.round(num(S.settings.strBonus) / 5) * 5 + (+b.dataset.d)));
+      S.settings.updated = Date.now(); saveNow(); const y = window.scrollY; renderSettings(); window.scrollTo(0, y); break;
+    }
     case 'resetdef': S.settings.defOrari = ORARI.filter(o => o.def).map(o => o.k); S.settings.defSpese = SPESE.filter(o => o.def).map(o => o.k); S.settings.updated = Date.now(); saveNow(); toast('Voci predefinite ripristinate'); renderSettings(); break;
   }
 });
@@ -1223,14 +1229,10 @@ function renderSettings(){
   $('#app').innerHTML = `
     <div class="card2">
       <h3>Straordinari</h3>
-      <p>Calcolati come nel tuo foglio Excel e visibili solo nell'app: non finiscono mai nei messaggi o nel CSV.</p>
-      <div class="fld">
-        <label class="sub">Tariffa oraria (€)</label><div class="box"><input type="number" inputmode="decimal" data-f="set.strTariffa" value="${esc(st.strTariffa)}"></div>
-        <label class="sub" style="margin-top:8px">Bonus ore al mese</label><div class="box"><input type="number" inputmode="decimal" data-f="set.strBonus" value="${esc(st.strBonus)}"></div>
-        <label class="sub" style="margin-top:8px">Ore giornaliere prima dello straordinario</label><div class="box"><input type="number" inputmode="decimal" data-f="set.strSoglia" value="${esc(st.strSoglia)}"></div>
-        <label class="sub" style="margin-top:8px">Inizio orario notturno (ora)</label><div class="box"><input type="number" inputmode="decimal" data-f="set.strNotte" value="${esc(st.strNotte)}"></div>
-      </div>
-      <p style="color:var(--muted)">Lun-ven: ore oltre la soglia + ore notturne. Sabato: tutte le ore + notturne. Domenica: divisa in due, le ore vanno metà negli straordinari e metà nei punti MP. F (festivo): ore x2. Mese: (straordinari + bonus) x tariffa; punti MP x tariffa.</p>
+      <label class="sub">Tariffa oraria</label>
+      <div class="seg">${['10', '15'].map(v => `<button class="${num(st.strTariffa) === +v ? 'on' : ''}" data-a="strtar" data-v="${v}">${v} €</button>`).join('')}</div>
+      <label class="sub" style="margin-top:14px">Bonus ore al mese</label>
+      <div class="step"><button data-a="strbon" data-d="-5" aria-label="Meno 5" ${num(st.strBonus) <= 0 ? 'disabled' : ''}>−</button><b>${esc(fmtD(num(st.strBonus)))}</b><button data-a="strbon" data-d="5" aria-label="Più 5">+</button></div>
     </div>
 
     <div class="card2">
