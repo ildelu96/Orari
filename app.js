@@ -120,6 +120,7 @@ const I = {
   cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10.5 3.8 3.8 0 0 1 18 18z"/>',
   left:'<path d="M15 18l-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
 };
+const CIAK = '<svg class="ciak" viewBox="0 0 64 56" aria-hidden="true"><g class="top"><path d="M6 14 56 4l2 9L8 23z" fill="#fff" stroke="none"/><path d="M14 12.4l6 9M26 10l6 9M38 7.6l6 9M50 5.2l5 8" stroke="#000" stroke-width="4"/></g><rect x="7" y="25" width="50" height="27" rx="3" fill="#e5161d" stroke="none"/><path d="M7 33h50" stroke="#000" stroke-width="2"/><path d="M15 25l6 8M27 25l6 8M39 25l6 8" stroke="#fff" stroke-width="3.5"/></svg>';
 const ic = (n, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${I[n]}</svg>`;
 
 /* ================= LAVORI (cartelle produzione/prodotto) ================= */
@@ -450,6 +451,7 @@ function route(){
   else if (h === '#/impostazioni') { cur = null; renderSettings(); }
   else { cur = null; renderList(); }
   window.scrollTo(0, 0);
+  const a = $('#app'); a.classList.remove('enter'); void a.offsetWidth; a.classList.add('enter');
 }
 // Pila di navigazione: "indietro" torna alla schermata precedente senza accumulare pagine
 const nh = h => (h === '#/' || h === '#') ? '' : h;
@@ -474,7 +476,7 @@ function monthDays(){
   return S.days.filter(d => S.month === 'all' || d.data.startsWith(S.month)).sort((a, b) => b.data.localeCompare(a.data) || b.updated - a.updated);
 }
 function renderList(){
-  $('#hdr').innerHTML = `<h1>${ic('film','') .replace('<svg','<svg style="width:22px;height:22px;vertical-align:-4px;color:var(--acc);margin-right:6px"')}Orari <small>Set</small></h1>
+  $('#hdr').innerHTML = `<h1 class="brand"><span class="mk">${CIAK}</span>Orari <small>Set</small></h1>
     <span class="hb">${cloudBtn()}<button class="ib" data-a="settings" aria-label="Impostazioni">${ic('gear')}</button></span>`;
   const tabs = `<div class="tabs"><button class="tab ${S.tab === 'lavori' ? 'on' : ''}" data-a="tab" data-t="lavori">Lavori</button><button class="tab ${S.tab === 'mese' ? 'on' : ''}" data-a="tab" data-t="mese">Per mese</button></div>`;
   $('#bar').innerHTML = `<button class="fab" data-a="new" aria-label="Nuova giornata">${ic('plus')}</button>`;
@@ -500,25 +502,30 @@ function renderList(){
       <button class="btn sm ghost" data-a="csvmonth" ${days.length ? '' : 'disabled'}>${ic('dl')} CSV</button>
       <button class="btn sm ghost" data-a="allmonths">${S.month === 'all' ? 'Mese corrente' : 'Mostra tutte'}</button>
     </div>
-    ${days.length ? days.map(d => card(d)).join('') : `<div class="empty-st">${ic('alarm')}<div>Nessuna giornata in questo periodo.<br>Tocca <b>+</b> per aggiungerne una.</div></div>`}`;
+    ${days.length ? days.map((d, k) => card(d, false, k)).join('') : `<div class="empty-st">${ic('alarm')}<div>Nessuna giornata in questo periodo.<br>Tocca <b>+</b> per aggiungerne una.</div></div>`}`;
 }
-function lavCard(l){
+function lavCard(l, k = 0){
   const days = lavDays(l.id), t = totali(days);
-  const tags = [`<b>${t.giorni}</b> ${t.giorni === 1 ? 'giornata' : 'giornate'}`];
-  if (t.ore) tags.push(`<b>${fmtH(t.ore)}</b>`);
-  if (t.spese) tags.push(`Spese <b>${eur(t.spese)}</b>`);
-  return `<button class="card" data-a="openl" data-id="${esc(l.id)}">
-    <div class="d"><span>${esc(lavRange(days))}</span><em>${esc(days.at(-1)?.ruolo || '')}</em></div>
-    <div class="p">${esc(l.produzione || 'Senza produzione')}${l.prodotto ? ` <small>· ${esc(l.prodotto)}</small>` : ''}</div>
-    <div class="t">${tags.map(x => `<span class="tag">${x}</span>`).join('')}</div>
+  const st = [`${t.giorni} ${t.giorni === 1 ? 'giornata' : 'giornate'}`];
+  if (t.ore) st.push(fmtH(t.ore));
+  const ini = (l.produzione || '?').trim().charAt(0).toUpperCase();
+  return `<button class="card lc ${l.archiviato ? 'arch' : ''}" data-a="openl" data-id="${esc(l.id)}" style="--i:${k}">
+    <span class="av">${esc(ini)}</span>
+    <span class="lm">
+      <span class="p">${esc(l.produzione || 'Senza produzione')}</span>
+      ${l.prodotto ? `<span class="q">${esc(l.prodotto)}</span>` : ''}
+      <span class="r">${esc(lavRange(days))}${days.at(-1)?.ruolo ? ' · ' + esc(days.at(-1).ruolo) : ''}</span>
+      <span class="st">${st.map(esc).join('<i></i>')}</span>
+    </span>
+    ${t.spese ? `<span class="amt">${eur(t.spese)}<small>spese</small></span>` : ''}
   </button>`;
 }
 function lavSort(a, b){ const x = lavDays(a.id).at(-1)?.data || '', y = lavDays(b.id).at(-1)?.data || ''; return y.localeCompare(x) || b.created - a.created; }
 function lavoriList(){
   const att = S.lavori.filter(l => !l.archiviato).sort(lavSort), arch = S.lavori.filter(l => l.archiviato).sort(lavSort);
-  if (!S.lavori.length) return `<div class="empty-st">${ic('film')}<div>Nessun lavoro ancora.<br>Tocca <b>+</b> per creare la prima giornata:<br>ti chiederò produzione e prodotto.</div></div>`;
-  return `<div style="height:14px"></div>${att.map(lavCard).join('') || '<p class="hint">Nessun lavoro attivo.</p>'}
-    ${arch.length ? `<details class="pick" style="margin-top:14px"><summary>Archiviati (${arch.length})</summary>${arch.map(lavCard).join('')}</details>` : ''}`;
+  if (!S.lavori.length) return `<div class="empty-st hero">${CIAK}<h2>Pronti a girare</h2><div>Nessun lavoro ancora.<br>Tocca <b>+</b> per creare la prima giornata:<br>ti chiederò produzione e prodotto.</div></div>`;
+  return `<div style="height:14px"></div>${att.map((l, k) => lavCard(l, k)).join('') || '<p class="hint">Nessun lavoro attivo.</p>'}
+    ${arch.length ? `<details class="pick" style="margin-top:14px"><summary>Archiviati (${arch.length})</summary>${arch.map((l, k) => lavCard(l, k)).join('')}</details>` : ''}`;
 }
 function renderLavoro(){
   const l = curLav, days = lavDays(l.id), t = totali(days);
@@ -539,25 +546,27 @@ function renderLavoro(){
       <button class="btn sm ghost" data-a="sharelav" ${days.length ? '' : 'disabled'}>${ic('chat')} Messaggio</button>
       <button class="btn sm ghost" data-a="csvlav" ${days.length ? '' : 'disabled'}>${ic('dl')} CSV</button>
     </div>
-    ${days.length ? [...days].reverse().map(d => card(d, true)).join('') : `<div class="empty-st">${ic('alarm')}<div>Nessuna giornata in questo lavoro.<br>Tocca <b>+</b> per aggiungerne una.</div></div>`}`;
+    ${days.length ? [...days].reverse().map((d, k) => card(d, true, k)).join('') : `<div class="empty-st">${ic('alarm')}<div>Nessuna giornata in questo lavoro.<br>Tocca <b>+</b> per aggiungerne una.</div></div>`}`;
   $('#bar').innerHTML = `<button class="fab" data-a="newin" aria-label="Nuova giornata">${ic('plus')}</button>`;
 }
-function card(d, inLav){
-  const ol = oreLavorate(d), sp = speseTot(d);
-  const tags = [];
-  // Door to door: prima partenza e ultimo ritorno, più call e wrap
-  const g = inizioFine(d);
-  if (g && g[0] !== T(d,'call')) tags.push(`Partenza <b>${esc(g[0])}</b>`);
-  if (T(d,'call')) tags.push(`Call <b>${esc(T(d,'call'))}</b>`);
-  if (T(d,'wrap')) tags.push(`Wrap <b>${esc(T(d,'wrap'))}</b>`);
-  if (g && g[1] !== T(d,'wrap')) tags.push(`Ritorno <b>${esc(g[1])}</b>`);
-  if (ol != null) tags.push(`Door to door <b>${fmtH(ol)}</b>`);
-  if (sp) tags.push(`<b>${eur(sp)}</b>`);
-  return `<button class="card" data-a="open" data-id="${esc(d.id)}">
-    <div class="d"><span>${esc(fmtDate(d.data, {weekday:'short', day:'numeric', month:'short'}))}</span><em>${esc(d.ruolo)}</em></div>
-    ${inLav ? '' : `<div class="p">${esc(d.produzione || 'Senza produzione')}${d.prodotto ? ` <small>· ${esc(d.prodotto)}</small>` : ''}</div>`}
-    ${d.loc?.addr ? `<div class="l">📍 ${esc(d.loc.addr)}</div>` : ''}
-    ${tags.length ? `<div class="t">${tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>` : ''}
+function card(d, inLav, k = 0){
+  const ol = oreLavorate(d), sp = speseTot(d), g = inizioFine(d), c = T(d,'call'), w = T(d,'wrap');
+  const dt = new Date(d.data + 'T12:00');
+  const wd = dt.toLocaleDateString('it-IT', {weekday:'short'}).replace('.', ''), mo = dt.toLocaleDateString('it-IT', {month:'short'}).replace('.', '');
+  // linea del tempo door to door: partenza → ritorno, sotto call e wrap
+  const cw = [c && `Call <b>${esc(c)}</b>`, w && `Wrap <b>${esc(w)}</b>`].filter(Boolean).join('<i></i>');
+  const line = g ? `<span class="tl2"><b>${esc(g[0])}</b><span class="ln"></span><b>${esc(g[1])}</b>${ol != null ? `<em>${fmtH(ol)}</em>` : ''}</span>`
+    : (c || w ? '' : '<span class="no">Nessun orario</span>');
+  const top = inLav ? (d.ruolo ? esc(d.ruolo) : '') : `${esc(d.produzione || 'Senza produzione')}${d.prodotto ? ` <small>· ${esc(d.prodotto)}</small>` : ''}`;
+  return `<button class="card dc ${dt.getDay() === 0 ? 'sun' : ''}" data-a="open" data-id="${esc(d.id)}" style="--i:${k}">
+    <span class="dt"><small>${esc(wd)}</small><b>${dt.getDate() || ''}</b><small>${esc(mo)}</small></span>
+    <span class="dm">
+      ${top ? `<span class="p">${top}</span>` : ''}
+      ${line}
+      ${cw ? `<span class="cw">${cw}</span>` : ''}
+      ${d.loc?.addr ? `<span class="l">${ic('pin')}${esc(d.loc.addr)}</span>` : ''}
+    </span>
+    ${sp ? `<span class="amt">${eur(sp)}</span>` : ''}
   </button>`;
 }
 
@@ -1104,7 +1113,7 @@ function cloudStart(){
   if (token()) { if (localStorage.getItem('orari-set-oauth-ok')) { localStorage.removeItem('orari-set-oauth-ok'); cloudSet({silentFail: false}); } cloudSync(true); return; }
   const c = cloudSt();
   // accesso veloce (1 secondo, senza domande) al massimo ogni 10 minuti; se Google chiede qualcosa, si aspetta il tocco sulla nuvola
-  if (!c.silentFail && navigator.onLine !== false && Date.now() - (c.bounce || 0) > 600000) { cloudSet({bounce: Date.now()}); cloudLogin(true); }
+  if (!c.silentFail && navigator.onLine !== false && Date.now() - (c.bounce || 0) > 600000) { cloudSet({bounce: Date.now()}); setTimeout(() => cloudLogin(true), splashT); }
 }
 function cloudAfterDone(){
   if (cloudOn() && !token() && cloudPending() && !cloudSt().silentFail && navigator.onLine !== false && Date.now() - (cloudSt().bounce || 0) > 60000) {
@@ -1245,6 +1254,13 @@ ${cloudCard()}
 }
 
 /* ================= AVVIO ================= */
+// pagina di caricamento: completa solo alla prima apertura (non al ritorno dall'accesso Google)
+const splash = document.getElementById('splash');
+let splashT = 0;
+if (splash) {
+  if (sessionStorage.getItem('orari-splash') || matchMedia('(prefers-reduced-motion: reduce)').matches) splash.remove();
+  else { sessionStorage.setItem('orari-splash', '1'); splashT = 1500; setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 500); }, 1500); }
+}
 migrate();
 route();
 cloudStart();
