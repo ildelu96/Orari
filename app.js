@@ -273,7 +273,7 @@ function straordinari(d){
   const L = Nf ? tot : F ? tot * 2 : tot + notte;
   const M = Nf ? tot : tot * 2;
   const ore = dow === 6 ? L : dow === 0 ? M : K;
-  return {tot, notte, ore, extra: Nf ? ore : 0, euro: ore * P.tar, giorno: dow === 6 ? 'sabato' : dow === 0 ? 'domenica' : 'feriale'};
+  return {tot, notte, ore, k: K, l: L, m: M, extra: Nf ? ore : 0, euro: ore * P.tar, giorno: dow === 6 ? 'sabato' : dow === 0 ? 'domenica' : 'feriale'};
 }
 function straordTot(days, conBonus){
   const P = SP(); let ore = 0, extra = 0, notte = 0;
@@ -442,6 +442,65 @@ function gcalUrl(d){
   return 'https://calendar.google.com/calendar/render?' + p.toString();
 }
 
+/* ================= EXCEL DEL MESE (come il foglio degli straordinari) =================
+   Una riga per ogni giorno del mese: tratti dalle-alle, F (festivo), N (domenica), ore lun-ven, sabato,
+   domenica, ore straordinario, EXTRA (punti MP), produzione. In alto i totali.
+   Sabato, domenica e festivi: riquadro del giorno rosso pieno; il resto bianco. */
+function excelMese(ym){
+  const [Y, Mo] = ym.split('-').map(Number), nd = new Date(Y, Mo, 0).getDate(), P = SP();
+  const serial = (y, m, d) => (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5;
+  const tm = t => t ? (+t.slice(0, 2) * 60 + +t.slice(3, 5)) / 1440 : null;
+  const R = 'FFE5161D', B = {border: true, v: 'center'};
+  const cells = [], put = (r, c, v, st, f) => cells.push({r, c, v, f, s: {...B, ...st}});
+  const first = 6, last = first + nd - 1;
+  // intestazione con i totali
+  put(1, 1, 'MESE', {sz: 16, color: R, h: 'center'}); [2, 3, 4].forEach(c => put(1, c, '', {}));
+  put(1, 5, 'TOT EURO STRAORDINARI', {sz: 10, h: 'center', wrap: true}); put(1, 6, '', {});
+  put(1, 7, 'TOT EURO EXTRA', {sz: 10, h: 'center', wrap: true});
+  put(1, 8, 'BONUS ORE', {sz: 10, h: 'center', wrap: true});
+  put(1, 9, 'TOT ORE STRAORDINARI', {sz: 10, h: 'center'}); [10, 11, 12, 13, 14].forEach(c => put(1, c, '', {}));
+  put(1, 15, 'TOT ORE EXTRA', {sz: 10, h: 'center', wrap: true});
+  put(1, 16, 'TARIFFA', {sz: 10, h: 'center'});
+  const t = straordTot(S.days.filter(d => d.data.startsWith(ym)), true);
+  put(2, 1, serial(Y, Mo, 1), {b: true, sz: 20, fmt: '[$-410]mmmm yyyy', h: 'center'}); [2, 3, 4].forEach(c => put(2, c, '', {}));
+  put(2, 5, t.euro, {b: true, sz: 18, fmt: '#,##0.00 "€"', h: 'center'}, `I2*P2`); put(2, 6, '', {});
+  put(2, 7, t.euroExtra, {b: true, sz: 18, fmt: '#,##0.00 "€"', h: 'center'}, `O2*P2`);
+  put(2, 8, P.bonus, {b: true, sz: 20, fmt: '0.0', h: 'center'});
+  put(2, 9, t.totOre, {b: true, sz: 26, fmt: '0.0', h: 'center'}, `SUM(N${first}:N${last})+H2`); [10, 11, 12, 13, 14].forEach(c => put(2, c, '', {}));
+  put(2, 15, t.extra, {b: true, sz: 20, fmt: '0.0', h: 'center'}, `SUM(O${first}:O${last})`);
+  put(2, 16, P.tar, {b: true, sz: 16, fmt: '#,##0.00 "€"', h: 'center'});
+  // titoli delle colonne
+  ['', 'GIORNO', 'dalle', 'alle', 'dalle', 'alle', 'dalle', 'alle', 'F', 'N', 'ore lun-ven', 'ore sab', 'ore dom', 'ore', 'EXTRA', 'produzione']
+    .forEach((x, i) => put(5, i + 1, x, {b: true, sz: 12, h: 'center', wrap: true}));
+  // un giorno per riga
+  for (let g = 1; g <= nd; g++) {
+    const r = first + g - 1, iso = `${ym}-${String(g).padStart(2, '0')}`, dow = new Date(Y, Mo - 1, g).getDay();
+    const ds = S.days.filter(d => d.data === iso).sort(byDate), d = ds[0];
+    const fest = dow === 0 || dow === 6 || ds.some(x => x.str?.f);
+    const dayS = fest ? {b: true, sz: 13, color: 'FFFFFFFF', fill: R} : {b: true, sz: 13};
+    put(r, 1, g, {...dayS, h: 'center'});
+    put(r, 2, serial(Y, Mo, g), {...dayS, fmt: '[$-410]dddd', h: 'left'});
+    const tr = d ? tratti(d) : null, x = d ? straordinari(d) : null;
+    for (let i = 0; i < 3; i++) [0, 1].forEach(j => { const v = tr?.[i]?.[j]; put(r, 3 + i * 2 + j, v ? tm(v) : '', {b: true, sz: 14, fmt: 'h:mm', h: 'center'}); });
+    put(r, 9, d?.str?.f ? 'x' : '', {b: true, sz: 12, h: 'center'});
+    put(r, 10, d && dow === 0 ? 'x' : '', {b: true, sz: 12, h: 'center'});
+    const n = v => x ? Math.round(v * 100) / 100 : '';
+    put(r, 11, n(x?.k), {sz: 12, fmt: '0.0#', h: 'center'}); put(r, 12, n(x?.l), {sz: 12, fmt: '0.0#', h: 'center'}); put(r, 13, n(x?.m), {sz: 12, fmt: '0.0#', h: 'center'});
+    put(r, 14, n(x?.ore), {b: true, sz: 14, fmt: '0.0#', h: 'center'});
+    put(r, 15, x && x.extra ? n(x.extra) : '', {b: true, sz: 14, fmt: '0.0#', h: 'center'});
+    put(r, 16, ds.map(z => [z.produzione, z.prodotto].filter(Boolean).join(' - ')).filter(Boolean).join(' / '), {sz: 12, h: 'left'});
+  }
+  const heights = {1: 30, 2: 44, 5: 34}; for (let r = first; r <= last; r++) heights[r] = 24;
+  return makeXlsx({name: cap(monthLabel(ym)), cols: [5, 14, 9, 9, 9, 9, 9, 9, 5, 5, 10, 9, 9, 9, 9, 34], heights, freeze: first,
+    merges: ['A1:D1', 'A2:D2', 'E1:F1', 'E2:F2', 'I1:N1', 'I2:N2'], cells, landscape: true});
+}
+async function shareBlob(name, blob){
+  try { const f = new File([blob], name, {type: blob.type}); if (navigator.canShare?.({files: [f]})) { await navigator.share({files: [f], title: name}); return; } }
+  catch(e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
 /* ================= ROUTER ================= */
 let cur = null; // giornata aperta
 let curLav = null; // lavoro aperto
@@ -502,6 +561,7 @@ function renderList(){
     ${days.length ? straordBox(straordTot(days, S.month !== 'all'), 'Straordinari del mese (solo app)', S.month === 'all' ? 'Scegli un mese per vedere il bonus ore.' : '') : ''}
     <div class="acts" style="margin-top:12px">
       <button class="btn sm ghost" data-a="sharemonth" ${days.length ? '' : 'disabled'}>${ic('chat')} Messaggio</button>
+      <button class="btn sm ghost" data-a="xlsmonth" ${days.length && S.month !== 'all' ? '' : 'disabled'}>${ic('sheet')} Excel</button>
       <button class="btn sm ghost" data-a="csvmonth" ${days.length ? '' : 'disabled'}>${ic('dl')} CSV</button>
       <button class="btn sm ghost" data-a="allmonths">${S.month === 'all' ? 'Mese corrente' : 'Mostra tutte'}</button>
     </div>
@@ -740,6 +800,7 @@ document.addEventListener('click', async e => {
     }
     case 'allmonths': S.month = S.month === 'all' ? today().slice(0,7) : 'all'; save(); renderList(); break;
     case 'sharemonth': exportSheet(monthDays().reverse(), S.month === 'all' ? 'Tutte le giornate' : cap(monthLabel(S.month)), S.month === 'all' ? 'tutte' : S.month); break;
+    case 'xlsmonth': if (S.month !== 'all') shareBlob(`wrap-time-${S.month}.xlsx`, excelMese(S.month)); break;
     case 'csvmonth': shareFile(`orari-${S.month === 'all' ? 'tutti' : S.month}.csv`, csv(monthDays().reverse()), 'text/csv'); break;
 
     // editor
