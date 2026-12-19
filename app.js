@@ -11,8 +11,8 @@ const ORARI = [
   {k:'traghetto_andata',  l:'Traghetto andata', via:true, info:'Compagnia / tratta (es. Tirrenia Civitavecchia-Olbia)'},
   {k:'transfer',          l:'Transfer / navetta', via:true, info:'Da / a (es. Aeroporto-Hotel)'},
   {k:'arrivo_hotel',      l:'Arrivo hotel'},
-  {k:'partenza_hotel',    l:'Partenza hotel', def:true},
-  {k:'partenza_mp',       l:'Partenza Movie People', def:true},
+  {k:'partenza_hotel',    l:'Partenza hotel'},
+  {k:'partenza_mp',       l:'Partenza Movie People'},
   {k:'arrivo_set',        l:'Arrivo sul set'},
   {k:'call',              l:'Call time', def:true},
   {k:'pausa1',            l:'Pausa 1', def:true},
@@ -20,8 +20,8 @@ const ORARI = [
   {k:'pausa2',            l:'Pausa 2'},
   {k:'fine_pausa2',       l:'Fine pausa 2'},
   {k:'wrap',              l:'Wrap time', def:true},
-  {k:'arrivo_mp',         l:'Arrivo Movie People', def:true},
-  {k:'ritorno_hotel',     l:'Ritorno hotel', def:true},
+  {k:'arrivo_mp',         l:'Arrivo Movie People'},
+  {k:'ritorno_hotel',     l:'Ritorno hotel'},
   {k:'checkout',          l:'Check-out hotel'},
   {k:'transfer_ritorno',  l:'Transfer / navetta ritorno', via:true, info:'Da / a (es. Hotel-Aeroporto)'},
   {k:'volo_ritorno',      l:'Volo ritorno', via:true, info:'N° volo / tratta (es. AZ1581 Cagliari-Roma)'},
@@ -59,6 +59,9 @@ function load(){
   }, s.settings || {});
   ['webhook', 'autoSync', 'chiave'].forEach(k => delete s.settings[k]); // vecchio collegamento a Google Sheets
   if (!s.deleted || typeof s.deleted !== 'object' || Array.isArray(s.deleted)) s.deleted = {}; // id eliminati → quando (per non farli ricomparire dal cloud)
+  if (!s.settings.def2) { // nuove voci predefinite: call, pausa, fine pausa, wrap
+    s.settings.defOrari = ORARI.filter(o => o.def).map(o => o.k); s.settings.def2 = true; s.settings.updated = Date.now();
+  }
   s.month ||= today().slice(0,7);
   return s;
 }
@@ -1264,4 +1267,9 @@ if (splash) {
 migrate();
 route();
 cloudStart();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // quando arriva una versione nuova dell'app, la pagina si ricarica da sola (una volta)
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !window.__ricaricata) { window.__ricaricata = true; saveNow(); location.reload(); } });
+  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+}
