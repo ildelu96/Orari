@@ -1,6 +1,6 @@
 // Service worker di Wrap Time: app installabile e utilizzabile anche senza rete sul set.
-const CACHE = 'orari-set-v26';
-const SHELL = ['./', './index.html', './xlsx.js', './app.js', './app.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
+const CACHE = 'orari-set-v27';
+const SHELL = ['./', './index.html', './xlsx.js', './mese-tpl.js', './app.js', './app.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -442,57 +442,56 @@ function gcalUrl(d){
   return 'https://calendar.google.com/calendar/render?' + p.toString();
 }
 
-/* ================= EXCEL DEL MESE (come il foglio degli straordinari) =================
-   Una riga per ogni giorno del mese: tratti dalle-alle, F (festivo), N (domenica), ore lun-ven, sabato,
-   domenica, ore straordinario, EXTRA (punti MP), produzione. In alto i totali.
-   Sabato, domenica e festivi: riquadro del giorno rosso pieno; il resto bianco. */
+/* ================= EXCEL DEL MESE =================
+   Stesso foglio del file degli straordinari (modello in mese-tpl.js: colori, colonne e formule identici).
+   L'app scrive solo i dati: nome, mese, bonus, tariffa, orari dalle-alle, F, N (domeniche), ore di permesso, note. */
+function xCell(xml, ref, kind, val){
+  const re = new RegExp(`<c r="${ref}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`);
+  const m = xml.match(re), sA = m ? (m[1].match(/ s="\d+"/) || [''])[0] : '';
+  const xe = v => String(v).replace(/[&<>"]/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;'}[c]));
+  const cell = kind === 'n' ? `<c r="${ref}"${sA}><v>${val}</v></c>` : kind === 's' ? `<c r="${ref}"${sA} t="inlineStr"><is><t xml:space="preserve">${xe(val)}</t></is></c>`
+    : kind === 'f' ? `<c r="${ref}"${sA}><f>${xe(val)}</f></c>` : `<c r="${ref}"${sA}/>`;
+  if (m) return xml.replace(re, () => cell);
+  // cella che nel modello non c'è: va inserita nella riga, in ordine di colonna
+  const row = ref.match(/\d+$/)[0], cn = c => [...c.match(/^[A-Z]+/)[0]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0), my = cn(ref);
+  const rr = new RegExp(`<row r="${row}"([^>]*?)(?:/>|>([\\s\\S]*?)</row>)`), rm = xml.match(rr);
+  if (!rm) return xml;
+  const inner = rm[2] || '', cells = [...inner.matchAll(/<c r="([A-Z]+)\d+"/g)];
+  const next = cells.find(c => cn(c[1]) > my);
+  const ni = next ? inner.slice(0, next.index) + cell + inner.slice(next.index) : inner + cell;
+  return xml.replace(rr, () => `<row r="${row}"${rm[1]}>${ni}</row>`);
+}
+const permOre = d => { const m = span(d.perm?.t, d.perm?.t2); return m ? Math.round(m / 60 * 100) / 100 : 0; };
 function excelMese(ym){
   const [Y, Mo] = ym.split('-').map(Number), nd = new Date(Y, Mo, 0).getDate(), P = SP();
-  const serial = (y, m, d) => (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 864e5;
-  const tm = t => t ? (+t.slice(0, 2) * 60 + +t.slice(3, 5)) / 1440 : null;
-  const R = 'FFE5161D', B = {border: true, v: 'center'};
-  const cells = [], put = (r, c, v, st, f) => cells.push({r, c, v, f, s: {...B, ...st}});
-  const first = 6, last = first + nd - 1;
-  // intestazione con i totali
-  put(1, 1, 'MESE', {sz: 16, color: R, h: 'center'}); [2, 3, 4].forEach(c => put(1, c, '', {}));
-  put(1, 5, 'TOT EURO STRAORDINARI', {sz: 10, h: 'center', wrap: true}); put(1, 6, '', {});
-  put(1, 7, 'TOT EURO EXTRA', {sz: 10, h: 'center', wrap: true});
-  put(1, 8, 'BONUS ORE', {sz: 10, h: 'center', wrap: true});
-  put(1, 9, 'TOT ORE STRAORDINARI', {sz: 10, h: 'center'}); [10, 11, 12, 13, 14].forEach(c => put(1, c, '', {}));
-  put(1, 15, 'TOT ORE EXTRA', {sz: 10, h: 'center', wrap: true});
-  put(1, 16, 'TARIFFA', {sz: 10, h: 'center'});
-  const t = straordTot(S.days.filter(d => d.data.startsWith(ym)), true);
-  put(2, 1, serial(Y, Mo, 1), {b: true, sz: 20, fmt: '[$-410]mmmm yyyy', h: 'center'}); [2, 3, 4].forEach(c => put(2, c, '', {}));
-  put(2, 5, t.euro, {b: true, sz: 18, fmt: '#,##0.00 "€"', h: 'center'}, `I2*P2`); put(2, 6, '', {});
-  put(2, 7, t.euroExtra, {b: true, sz: 18, fmt: '#,##0.00 "€"', h: 'center'}, `O2*P2`);
-  put(2, 8, P.bonus, {b: true, sz: 20, fmt: '0.0', h: 'center'});
-  put(2, 9, t.totOre, {b: true, sz: 26, fmt: '0.0', h: 'center'}, `SUM(N${first}:N${last})+H2`); [10, 11, 12, 13, 14].forEach(c => put(2, c, '', {}));
-  put(2, 15, t.extra, {b: true, sz: 20, fmt: '0.0', h: 'center'}, `SUM(O${first}:O${last})`);
-  put(2, 16, P.tar, {b: true, sz: 16, fmt: '#,##0.00 "€"', h: 'center'});
-  // titoli delle colonne
-  ['', 'GIORNO', 'dalle', 'alle', 'dalle', 'alle', 'dalle', 'alle', 'F', 'N', 'ore lun-ven', 'ore sab', 'ore dom', 'ore', 'EXTRA', 'produzione']
-    .forEach((x, i) => put(5, i + 1, x, {b: true, sz: 12, h: 'center', wrap: true}));
-  // un giorno per riga
-  for (let g = 1; g <= nd; g++) {
-    const r = first + g - 1, iso = `${ym}-${String(g).padStart(2, '0')}`, dow = new Date(Y, Mo - 1, g).getDay();
-    const ds = S.days.filter(d => d.data === iso).sort(byDate), d = ds[0];
-    const fest = dow === 0 || dow === 6 || ds.some(x => x.str?.f);
-    const dayS = fest ? {b: true, sz: 13, color: 'FFFFFFFF', fill: R} : {b: true, sz: 13};
-    put(r, 1, g, {...dayS, h: 'center'});
-    put(r, 2, serial(Y, Mo, g), {...dayS, fmt: '[$-410]dddd', h: 'left'});
-    const tr = d ? tratti(d) : null, x = d ? straordinari(d) : null;
-    for (let i = 0; i < 3; i++) [0, 1].forEach(j => { const v = tr?.[i]?.[j]; put(r, 3 + i * 2 + j, v ? tm(v) : '', {b: true, sz: 14, fmt: 'h:mm', h: 'center'}); });
-    put(r, 9, d?.str?.f ? 'x' : '', {b: true, sz: 12, h: 'center'});
-    put(r, 10, d && dow === 0 ? 'x' : '', {b: true, sz: 12, h: 'center'});
-    const n = v => x ? Math.round(v * 100) / 100 : '';
-    put(r, 11, n(x?.k), {sz: 12, fmt: '0.0#', h: 'center'}); put(r, 12, n(x?.l), {sz: 12, fmt: '0.0#', h: 'center'}); put(r, 13, n(x?.m), {sz: 12, fmt: '0.0#', h: 'center'});
-    put(r, 14, n(x?.ore), {b: true, sz: 14, fmt: '0.0#', h: 'center'});
-    put(r, 15, x && x.extra ? n(x.extra) : '', {b: true, sz: 14, fmt: '0.0#', h: 'center'});
-    put(r, 16, ds.map(z => [z.produzione, z.prodotto].filter(Boolean).join(' - ')).filter(Boolean).join(' / '), {sz: 12, h: 'left'});
+  const serial = (Date.UTC(Y, Mo - 1, 1) - Date.UTC(1899, 11, 30)) / 864e5;
+  let x = TPL_MESE['xl/worksheets/sheet1.xml'];
+  x = xCell(x, 'A2', 's', S.settings.nome || '');
+  x = xCell(x, 'Q2', 'n', serial);
+  x = xCell(x, 'H2', 'n', P.bonus);
+  x = xCell(x, 'E2', 'f', `(I2)*${P.tar}`);
+  x = xCell(x, 'G2', 'f', `SUM(O2)*${P.tar}`);
+  const C = ['C', 'D', 'E', 'F', 'G', 'H'];
+  for (let g = 1; g <= 31; g++) {
+    const r = 5 + g, iso = `${ym}-${String(g).padStart(2, '0')}`, ok = g <= nd;
+    const ds = ok ? S.days.filter(d => d.data === iso).sort(byDate) : [], d = ds[0];
+    const tr = d ? (tratti(d) || []) : [];
+    C.forEach((c, k) => { const v = tr[k >> 1]?.[k & 1]; x = xCell(x, c + r, v ? 'n' : '', v ? toMin(v) / 1440 : ''); });
+    x = xCell(x, 'I' + r, ds.some(z => z.str?.f) ? 's' : '', 'x');
+    x = xCell(x, 'J' + r, ok && new Date(Y, Mo - 1, g).getDay() === 0 ? 's' : '', 'x');
+    x = xCell(x, 'O' + r, 'f', `IF(J${r}="x",N${r},"")`);
+    const po = ds.reduce((t, z) => t + permOre(z), 0);
+    x = xCell(x, 'P' + r, po ? 'n' : '', po);
+    const note = [];
+    ds.forEach(z => {
+      if (z.ferie) note.push('FERIE');
+      const o = permOre(z); if (o) note.push(`PERMESSO ${String(o).replace('.', ',')} ${o === 1 ? 'ORA' : 'ORE'} (${z.perm.t}-${z.perm.t2})`);
+      const pr = [z.produzione, z.prodotto].filter(Boolean).join(' - '); if (pr && !note.includes(pr)) note.push(pr);
+    });
+    x = xCell(x, 'Q' + r, note.length ? 's' : '', note.join(' · '));
   }
-  const heights = {1: 30, 2: 44, 5: 34}; for (let r = first; r <= last; r++) heights[r] = 24;
-  return makeXlsx({name: cap(monthLabel(ym)), cols: [5, 14, 9, 9, 9, 9, 9, 9, 5, 5, 10, 9, 9, 9, 9, 34], heights, freeze: first,
-    merges: ['A1:D1', 'A2:D2', 'E1:F1', 'E2:F2', 'I1:N1', 'I2:N2'], cells, landscape: true});
+  const files = Object.entries({...TPL_MESE, 'xl/worksheets/sheet1.xml': x});
+  return makeXlsx.zip(files);
 }
 async function shareBlob(name, blob){
   try { const f = new File([blob], name, {type: blob.type}); if (navigator.canShare?.({files: [f]})) { await navigator.share({files: [f], title: name}); return; } }
@@ -618,11 +617,11 @@ function card(d, inLav, k = 0){
   const wd = dt.toLocaleDateString('it-IT', {weekday:'short'}).replace('.', ''), mo = dt.toLocaleDateString('it-IT', {month:'short'}).replace('.', '');
   // linea del tempo door to door: partenza → ritorno, sotto call e wrap
   const pz = [['pausa1', 'fine_pausa1'], ['pausa2', 'fine_pausa2']].map(([x, y]) => T(d, x) && `Pausa <b>${esc(T(d, x))}${T(d, y) ? '-' + esc(T(d, y)) : ''}</b>`);
-  const cw = [c && `Call <b>${esc(c)}</b>`, ...pz, w && `Wrap <b>${esc(w)}</b>`].filter(Boolean).join('<i></i>');
+  const cw = [d.ferie && '<b>Ferie</b>', c && `Call <b>${esc(c)}</b>`, ...pz, w && `Wrap <b>${esc(w)}</b>`, permOre(d) && `Permesso <b>${esc(d.perm.t)}-${esc(d.perm.t2)}</b>`].filter(Boolean).join('<i></i>');
   const line = g ? `<span class="tl2"><b>${esc(g[0])}</b><span class="ln"></span><b>${esc(g[1])}</b>${ol != null ? `<em>${fmtH(ol)}</em>` : ''}</span>`
-    : (c || w ? '' : '<span class="no">Nessun orario</span>');
+    : (c || w || d.ferie ? '' : '<span class="no">Nessun orario</span>');
   const top = inLav ? (d.ruolo ? esc(d.ruolo) : '') : `${esc(d.produzione || 'Senza produzione')}${d.prodotto ? ` <small>· ${esc(d.prodotto)}</small>` : ''}`;
-  return `<button class="card dc ${dt.getDay() === 0 ? 'sun' : ''}" data-a="open" data-id="${esc(d.id)}" style="--i:${k}">
+  return `<button class="card dc ${dt.getDay() === 0 || d.str?.f ? 'fest' : ''}" data-a="open" data-id="${esc(d.id)}" style="--i:${k}">
     <span class="dt"><small>${esc(wd)}</small><b>${dt.getDate() || ''}</b><small>${esc(mo)}</small></span>
     <span class="dm">
       ${top ? `<span class="p">${top}</span>` : ''}
@@ -714,10 +713,13 @@ function renderEdit(){
     <div class="lbl">Note</div>
     <div class="box"><textarea data-f="note" rows="2" placeholder="Es. cambio location, straordinari, trasferta…" style="resize:vertical;padding:14px 0">${esc(d.note)}</textarea></div>
 
-    <div class="lbl"><span>Straordinari</span><span style="font-size:12px">solo nell'app</span></div>
+    <div class="lbl"><span>Straordinari, permessi e ferie</span><span style="font-size:12px">solo app ed Excel</span></div>
     <div class="flags">
       <label><input type="checkbox" data-f="str.f" ${d.str?.f ? 'checked' : ''}> F · Festivo</label>
+      <label><input type="checkbox" data-f="ferie" ${d.ferie ? 'checked' : ''}> Ferie</label>
     </div>
+    <div class="rowlbl"><span>Permesso / 104${permOre(d) ? ` · ${String(permOre(d)).replace('.', ',')} h` : ''}</span></div>
+    ${timeBox('perm.t', d.perm?.t || '', 'Permesso dalle', 'Dalle')}${timeBox('perm.t2', d.perm?.t2 || '', 'Permesso alle', 'Alle')}
     <div id="strbox" style="margin-top:8px"></div>
 
     <div class="calc" id="calc"></div>
@@ -898,7 +900,7 @@ function cleanDay(d){
     id: d.id, data: RX_YMD.test(d.data) && !isNaN(new Date(d.data + 'T12:00')) ? d.data : today(),
     lavoroId: RX_ID.test(d.lavoroId) ? d.lavoroId : '', produzione: cStr(d.produzione, 200), prodotto: cStr(d.prodotto, 200), ruolo: cStr(d.ruolo, 200),
     loc: {addr: cStr(loc.addr, 500), lat: cNum(loc.lat, 90), lng: cNum(loc.lng, 180)},
-    orari: {}, custom: [], ordine: [], spese: {}, str: {f: cObj(d.str).f === true}, note: cStr(d.note, 5000), updated: cNum(d.updated, 1e15) || Date.now(),
+    orari: {}, custom: [], ordine: [], spese: {}, str: {f: cObj(d.str).f === true}, perm: {t: cHM(cObj(d.perm).t), t2: cHM(cObj(d.perm).t2)}, ferie: d.ferie === true, note: cStr(d.note, 5000), updated: cNum(d.updated, 1e15) || Date.now(),
   };
   if (n.loc.lat == null || n.loc.lng == null) n.loc.lat = n.loc.lng = null;
   ORARI.forEach(o => {
@@ -925,6 +927,7 @@ function cleanSettings(st){
   ['strTariffa', 'strBonus', 'strSoglia', 'strNotte'].forEach(k => { const v = cStr(st[k], 10); if (v && isFinite(parseFloat(v.replace(',', '.')))) T0[k] = v; });
   if (Array.isArray(st.defOrari)) T0.defOrari = st.defOrari.filter(k => typeof k === 'string' && own(OK, k));
   if (Array.isArray(st.defSpese)) T0.defSpese = st.defSpese.filter(k => SPESE.some(s => s.k === k));
+  if (typeof st.nome === 'string') T0.nome = st.nome.slice(0, 80);
   if (!T0.driveId && RX_CLIENT.test(st.driveId || '')) T0.driveId = st.driveId;
 }
 
@@ -1118,7 +1121,7 @@ const RX_CLIENT = /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILE = 'orari-set.json';
 const CK = 'orari-set-cloud', TK = 'orari-set-token', OK_STATE = 'orari-set-oauth';
-const SYNC_SET = ['strTariffa', 'strBonus', 'strSoglia', 'strNotte', 'defOrari', 'defSpese', 'updated'];
+const SYNC_SET = ['nome', 'strTariffa', 'strBonus', 'strSoglia', 'strNotte', 'defOrari', 'defSpese', 'updated'];
 // stato del cloud su questo dispositivo (fuori dai dati e dal backup)
 function cloudSt(){ let c = {}; try { c = JSON.parse(localStorage.getItem(CK)) || {}; } catch(e) {} return c; }
 function cloudSet(o){ localStorage.setItem(CK, JSON.stringify(Object.assign(cloudSt(), o))); }
@@ -1290,7 +1293,9 @@ function renderSettings(){
   $('#app').innerHTML = `
     <div class="card2">
       <h3>Straordinari</h3>
-      <label class="sub">Tariffa oraria</label>
+      <label class="sub">Nome (nel foglio Excel)</label>
+      <div class="box"><input data-f="set.nome" value="${esc(st.nome || '')}" placeholder="Nome e cognome" autocomplete="name"></div>
+      <label class="sub" style="margin-top:14px">Tariffa oraria</label>
       <div class="seg">${['10', '15'].map(v => `<button class="${num(st.strTariffa) === +v ? 'on' : ''}" data-a="strtar" data-v="${v}">${v} €</button>`).join('')}</div>
       <label class="sub" style="margin-top:14px">Bonus ore al mese</label>
       <div class="step"><button data-a="strbon" data-d="-5" aria-label="Meno 5" ${num(st.strBonus) <= 0 ? 'disabled' : ''}>−</button><b>${esc(fmtD(num(st.strBonus)))}</b><button data-a="strbon" data-d="5" aria-label="Più 5">+</button></div>

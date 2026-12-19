@@ -29,7 +29,7 @@ const makeXlsx = (() => {
       .forEach(([o, v, n]) => n === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
     return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   }
-  return function makeXlsx(o){
+  const mk = function makeXlsx(o){
     // ---- stili
     const fonts = ['<font><sz val="11"/><name val="Calibri"/></font>'], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'];
     const borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>', '<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>'];
@@ -90,4 +90,6 @@ ${fmts.length ? `<numFmts count="${fmts.length}">${fmts.map((f, i) => `<numFmt n
       ['xl/worksheets/sheet1.xml', sheet],
     ]);
   };
+  mk.zip = zip;
+  return mk;
 })();

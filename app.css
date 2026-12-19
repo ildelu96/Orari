@@ -243,7 +243,7 @@ h1.brand:hover .ciak .top{animation:spclap .45s cubic-bezier(.6,0,.3,1.6)}
 .dc .dt b{font-size:24px;line-height:1.05;font-weight:800}
 .dc .dt small{font-size:10.5px;letter-spacing:.8px;color:var(--muted)}
 .dc .dt small:last-child{color:var(--acc);font-weight:700}
-.dc.sun .dt{border-color:#e5161d66;background:#1a0405}
+
 .dc .dm{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;justify-content:center}
 .dc .p{font-size:16px;font-weight:700;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dc .p small{font-weight:400;color:#bbb}
@@ -278,3 +278,19 @@ h1.brand:hover .ciak .top{animation:spclap .45s cubic-bezier(.6,0,.3,1.6)}
 .step button:active{background:var(--acc)}
 .step button:disabled{opacity:.3}
 .dc .cw{line-height:1.5}
+
+/* ===== festivi rossi, sfumature bianche ===== */
+.dc.fest .dt{background:var(--acc);border-color:var(--acc)}
+.dc.fest .dt small,.dc.fest .dt small:last-child{color:#fff}
+#splash{background:radial-gradient(circle at 50% 42%,#262626 0,#000 62%)}
+.sp-ciak{filter:drop-shadow(0 10px 30px #ffffff30)}
+header.top::after{background:linear-gradient(90deg,transparent,#ffffff70,transparent)}
+.tab.on,.btn.pri,.seg button.on{background:var(--acc);box-shadow:none}
+.fab{background:var(--acc);box-shadow:0 8px 22px #0009}
+.sumcard{background:linear-gradient(160deg,#ffffff1c 0%,#0d0d0d 60%);border:1px solid #2a2a2a}
+.lc .av{background:linear-gradient(150deg,#fff,#a9a9a9);color:#000;box-shadow:0 6px 16px #ffffff1a}
+.amt{background:#ffffff12;border-color:#ffffff2e}
+.tl2 .ln{background:linear-gradient(90deg,#fff,#ffffff40)}
+.tl2 .ln::before,.tl2 .ln::after{background:#fff}
+.empty-st.hero svg{filter:drop-shadow(0 10px 30px #ffffff26)}
+.card{background:linear-gradient(180deg,#151515,#0e0e0e)}
