@@ -476,7 +476,7 @@ function monthDays(){
   return S.days.filter(d => S.month === 'all' || d.data.startsWith(S.month)).sort((a, b) => b.data.localeCompare(a.data) || b.updated - a.updated);
 }
 function renderList(){
-  $('#hdr').innerHTML = `<h1 class="brand"><span class="mk">${CIAK}</span>Orari <small>Set</small></h1>
+  $('#hdr').innerHTML = `<h1 class="brand"><span class="mk">${CIAK}</span>Wrap <small>Time</small></h1>
     <span class="hb">${cloudBtn()}<button class="ib" data-a="settings" aria-label="Impostazioni">${ic('gear')}</button></span>`;
   const tabs = `<div class="tabs"><button class="tab ${S.tab === 'lavori' ? 'on' : ''}" data-a="tab" data-t="lavori">Lavori</button><button class="tab ${S.tab === 'mese' ? 'on' : ''}" data-a="tab" data-t="mese">Per mese</button></div>`;
   $('#bar').innerHTML = `<button class="fab" data-a="new" aria-label="Nuova giornata">${ic('plus')}</button>`;
@@ -785,7 +785,7 @@ document.addEventListener('click', async e => {
     case 'cloudsync': cloudSync(false); break;
     case 'cloudoff': if (confirm('Scollegare Google Drive? I dati restano sul telefono e nel tuo Drive.')) cloudOff(); break;
     case 'csvall': shareFile('orari-tutti.csv', csv([...S.days].sort((x, y) => x.data.localeCompare(y.data))), 'text/csv'); break;
-    case 'backup': download(`orari-set-backup-${today()}.json`, JSON.stringify({app:'orari-set', v:3, lavori:S.lavori, days:S.days, deleted:S.deleted, settings:S.settings}, null, 1), 'application/json'); break;
+    case 'backup': download(`wrap-time-backup-${today()}.json`, JSON.stringify({app:'orari-set', v:3, lavori:S.lavori, days:S.days, deleted:S.deleted, settings:S.settings}, null, 1), 'application/json'); break;
     case 'restore': $('#restoreFile').click(); break;
     case 'resetdef': S.settings.defOrari = ORARI.filter(o => o.def).map(o => o.k); S.settings.defSpese = SPESE.filter(o => o.def).map(o => o.k); S.settings.updated = Date.now(); saveNow(); toast('Voci predefinite ripristinate'); renderSettings(); break;
   }
@@ -1185,7 +1185,7 @@ async function cloudSync(quiet){
   } catch(e) {
     cloudBusy = false;
     if (e.message === 'login') { if (!quiet) cloudLogin(false); }
-    else if (/accessNotConfigured|SERVICE_DISABLED|has not been used|is disabled/i.test(e.why || '')) toast('❌ La Google Drive API non è abilitata nel progetto: apri console.cloud.google.com, scegli il progetto Orari Set, cerca "Google Drive API" e premi Abilita. Poi aspetta 2-3 minuti e tocca la nuvola.', 12000);
+    else if (/accessNotConfigured|SERVICE_DISABLED|has not been used|is disabled/i.test(e.why || '')) toast('❌ La Google Drive API non è abilitata nel progetto: apri console.cloud.google.com, scegli il progetto Wrap Time, cerca "Google Drive API" e premi Abilita. Poi aspetta 2-3 minuti e tocca la nuvola.', 12000);
     else if (/insufficient|scope/i.test(e.why || '')) { toast('Serve il permesso per Google Drive: accedi di nuovo e lascia la spunta', 6000); localStorage.removeItem(TK); cloudPaint(); }
     else if (!quiet) toast(navigator.onLine === false ? 'Sei offline: salverò su Drive quando torna la rete' : `❌ Google Drive ha risposto con un errore${e.message.startsWith('drive') ? ' (' + e.message.slice(6) + ')' : ''}${e.why ? ': ' + e.why.slice(0, 160) : ''}`, 9000);
   }
@@ -1201,11 +1201,11 @@ function cloudCard(){
       <div class="acts"><button class="btn sm" data-a="cloudsync">${ic('cloud')} Sincronizza ora</button><button class="btn sm ghost" data-a="cloudoff">Scollega</button></div>`
       : `<p>Salva tutti i dati (lavori, giornate, spese, impostazioni) sul tuo Google Drive, in automatico. Si configura una volta sola, meglio dal computer:</p>
       <ol>
-        <li>Apri <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> e crea un progetto (nome: "Orari Set").</li>
+        <li>Apri <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> e crea un progetto (nome: "Wrap Time").</li>
         <li>Cerca <b>Google Drive API</b> in alto e premi <b>Abilita</b>.</li>
-        <li>Menu <b>API e servizi → Schermata consenso OAuth</b> (o "Google Auth Platform"): tipo <b>Esterno</b>, nome app "Orari Set", la tua email; salva. Poi in <b>Pubblico</b> premi <b>Pubblica app</b> (così l'accesso non scade dopo 7 giorni).</li>
+        <li>Menu <b>API e servizi → Schermata consenso OAuth</b> (o "Google Auth Platform"): tipo <b>Esterno</b>, nome app "Wrap Time", la tua email; salva. Poi in <b>Pubblico</b> premi <b>Pubblica app</b> (così l'accesso non scade dopo 7 giorni).</li>
         <li><b>Credenziali → Crea credenziali → ID client OAuth</b> → tipo <b>Applicazione web</b>.<br>Origini JavaScript autorizzate: <code>${esc(origin)}</code><br>URI di reindirizzamento autorizzati: <code>${esc(redirect)}</code></li>
-        <li>Copia l'<b>ID client</b> (finisce con <code>.apps.googleusercontent.com</code>), incollalo qui sotto e premi <b>Collega Google Drive</b>. Se compare "Google non ha verificato questa app": <b>Avanzate → Vai a Orari Set</b>. È la tua app.</li>
+        <li>Copia l'<b>ID client</b> (finisce con <code>.apps.googleusercontent.com</code>), incollalo qui sotto e premi <b>Collega Google Drive</b>. Se compare "Google non ha verificato questa app": <b>Avanzate → Vai a Wrap Time</b>. È la tua app.</li>
       </ol>
       <div class="box"><input id="driveid" value="${esc(id)}" placeholder="123456-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></div>
       <div class="acts" style="margin-top:12px"><button class="btn sm pri" data-a="cloudon">${ic('cloud')} Collega Google Drive</button></div>`}

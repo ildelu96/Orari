@@ -1,5 +1,5 @@
-// Service worker di Orari Set: app installabile e utilizzabile anche senza rete sul set.
-const CACHE = 'orari-set-v22';
+// Service worker di Wrap Time: app installabile e utilizzabile anche senza rete sul set.
+const CACHE = 'orari-set-v23';
 const SHELL = ['./', './index.html', './app.js', './app.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
