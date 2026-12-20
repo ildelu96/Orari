@@ -5,6 +5,7 @@
 // via: voce di viaggio con orario di partenza (t) e di arrivo (t2)
 const ORARI = [
   {k:'partenza_casa',     l:'Partenza casa'},
+  {k:'entrata_azienda',   l:'Entrata in azienda'},
   {k:'arrivo_aeroporto',  l:'Arrivo aeroporto'},
   {k:'volo_andata',       l:'Volo andata', via:true, info:'N° volo / tratta (es. AZ1580 Roma-Cagliari)'},
   {k:'treno_andata',      l:'Treno andata', via:true, info:'N° treno / tratta (es. FR 9512 Roma-Napoli)'},
@@ -20,6 +21,7 @@ const ORARI = [
   {k:'pausa2',            l:'Pausa 2'},
   {k:'fine_pausa2',       l:'Fine pausa 2'},
   {k:'wrap',              l:'Wrap time', def:true},
+  {k:'uscita_azienda',    l:'Uscita dall\'azienda'},
   {k:'arrivo_mp',         l:'Arrivo Movie People'},
   {k:'ritorno_hotel',     l:'Ritorno hotel'},
   {k:'checkout',          l:'Check-out hotel'},
@@ -421,15 +423,9 @@ function download(name, text, type){
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], {type}));
   a.download = name; document.body.appendChild(a); a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
 }
-async function shareFile(name, text, type){
-  try {
-    const f = new File([text], name, {type});
-    if (navigator.canShare?.({files:[f]})) { await navigator.share({files:[f], title:name}); return; }
-  } catch(e) { if (e.name === 'AbortError') return; }
-  download(name, text, type);
-}
+async function shareFile(name, text, type){ return shareBlob(name, new Blob([text], {type})); }
 function gcalUrl(d){
   const g = inizioFine(d), o = orariList(d).map(v => v.t || v.t2).filter(Boolean);
   const first = g ? g[0] : o[0], last = g ? g[1] : o[0];
@@ -463,6 +459,8 @@ function xCell(xml, ref, kind, val){
   const ni = next ? inner.slice(0, next.index) + cell + inner.slice(next.index) : inner + cell;
   return xml.replace(rr, () => `<row r="${row}"${rm[1]}>${ni}</row>`);
 }
+const ferieOre = d => { const m = d.ferie ? span(d.ferieT?.t, d.ferieT?.t2) : null; return m ? Math.round(m / 60 * 100) / 100 : 0; };
+const oreTxt = o => `${String(o).replace('.', ',')} ${o === 1 ? 'ORA' : 'ORE'}`;
 const permOre = d => { const m = span(d.perm?.t, d.perm?.t2); return m ? Math.round(m / 60 * 100) / 100 : 0; };
 function excelMese(ym){
   const [Y, Mo] = ym.split('-').map(Number), nd = new Date(Y, Mo, 0).getDate(), P = SP();
@@ -486,8 +484,8 @@ function excelMese(ym){
     x = xCell(x, 'P' + r, po ? 'n' : '', po);
     const note = [];
     ds.forEach(z => {
-      if (z.ferie) note.push('FERIE');
-      const o = permOre(z); if (o) note.push(`PERMESSO ${z.perm.c104 ? '104 ' : ''}${String(o).replace('.', ',')} ${o === 1 ? 'ORA' : 'ORE'} (${z.perm.t}-${z.perm.t2})`);
+      if (z.ferie) { const f = ferieOre(z); note.push(f ? `FERIE ${oreTxt(f)} (${z.ferieT.t}-${z.ferieT.t2})` : 'FERIE'); }
+      const o = permOre(z); if (o) note.push(`PERMESSO ${z.perm.c104 ? '104 ' : ''}${oreTxt(o)} (${z.perm.t}-${z.perm.t2})`);
       const pr = z.lavoroId === 'azienda' || getLav(z.lavoroId)?.azienda ? '' : [z.produzione, z.prodotto].filter(Boolean).join(' - '); if (pr && !note.includes(pr)) note.push(pr);
     });
     x = xCell(x, 'Q' + r, note.length ? 's' : '', note.join(' · '));
@@ -513,10 +511,12 @@ function excelSheet(ym){
   $('#xg', bg).onclick = go; inp.onkeydown = e => e.key === 'Enter' && go();
 }
 async function shareBlob(name, blob){
-  try { const f = new File([blob], name, {type: blob.type}); if (navigator.canShare?.({files: [f]})) { await navigator.share({files: [f], title: name}); return; } }
+  // Condivisione solo su telefono/tablet: su computer (Safari per Mac apre il menu Condividi senza salvare) si scarica il file.
+  const mobile = matchMedia('(pointer: coarse)').matches;
+  try { const f = new File([blob], name, {type: blob.type}); if (mobile && navigator.canShare?.({files: [f]})) { await navigator.share({files: [f], title: name}); return; } }
   catch(e) { if (e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
 }
 
 /* ================= ROUTER ================= */
@@ -681,7 +681,9 @@ function renderEdit(){
         <button class="del" data-a="${v.custom ? 'delc' : 'togo'}" data-k="${esc(k.slice(2))}">Rimuovi</button></span></div>
       ${v.via ? timeBox(v.path + '.t', v.t, v.l + ' partenza', 'Partenza') + timeBox(v.path + '.t2', v.t2 || '', v.l + ' arrivo', 'Arrivo') : timeBox(v.path + '.t', v.t, v.l)}
       ${v.ph ? `<div class="box info"><input data-f="${v.path}.info" value="${esc(v.info || '')}" placeholder="${esc(v.ph)}"></div>` : ''}`;
-  }).join('') + (ord.length > 1 ? `<div style="margin-top:12px"><button class="btn sm ghost" data-a="sortt">${ic('sort')} Ordina per orario</button></div>` : '');
+  }).join('') + `<div class="acts" style="margin-top:12px">${ord.length > 1 ? `<button class="btn sm ghost" data-a="sortt">${ic('sort')} Ordina per orario</button>` : ''}${az
+    ? `<button class="btn sm ghost" data-a="mixset">${ic('film')} Anche sul set</button>`
+    : `<button class="btn sm ghost" data-a="mixaz">${ic('home')} Anche in azienda</button>`}</div>`;
   const speseHtml = SPESE.filter(s => d.spese[s.k]?.on).map(s => {
     const x = d.spese[s.k];
     return `<div class="rowlbl"><span>${esc(s.l)}</span><button class="del" data-a="togs" data-k="${esc(s.k)}">Rimuovi</button></div>
@@ -739,6 +741,8 @@ function renderEdit(){
       <label><input type="checkbox" data-f="ferie" ${d.ferie ? 'checked' : ''}> Ferie</label>
       <label><input type="checkbox" data-f="str.f" ${d.str?.f ? 'checked' : ''}> F · Festivo</label>
     </div>
+    ${d.ferie ? `<div class="rowlbl"><span>Ferie${ferieOre(d) ? ` · ${String(ferieOre(d)).replace('.', ',')} h` : ' · giornata intera o scegli l\'orario'}</span></div>
+    ${timeBox('ferieT.t', d.ferieT?.t || '', 'Ferie dalle', 'Dalle')}${timeBox('ferieT.t2', d.ferieT?.t2 || '', 'Ferie alle', 'Alle')}` : ''}
     <div class="rowlbl"><span>Permesso${permOre(d) ? ` · ${String(permOre(d)).replace('.', ',')} h` : ''}</span></div>
     ${timeBox('perm.t', d.perm?.t || '', 'Permesso dalle', 'Dalle')}${timeBox('perm.t2', d.perm?.t2 || '', 'Permesso alle', 'Alle')}
     <div class="flags" style="margin-top:8px"><label><input type="checkbox" data-f="perm.c104" ${d.perm?.c104 ? 'checked' : ''}> Permesso 104</label></div>`
@@ -856,6 +860,8 @@ document.addEventListener('click', async e => {
       const row = document.querySelector(`[data-row="${CSS.escape(k)}"]`); window.scrollBy(0, row.getBoundingClientRect().top - before);
       break;
     }
+    case 'mixaz': ['entrata_azienda', 'uscita_azienda'].forEach(k => { d.orari[k] ??= {on:false, t:''}; d.orari[k].on = true; }); touch(); renderEditKeep(); toast('Aggiunte entrata e uscita dall\'azienda: spostale nell\'ordine giusto'); break;
+    case 'mixset': pickLavoro(l => { applyLav(d, l); ['entrata_azienda', 'uscita_azienda'].forEach(k => { d.orari[k] ??= {on:false, t:''}; d.orari[k].on = true; }); touch(); renderEditKeep(); toast('Giornata spostata sulla produzione, con entrata e uscita dall\'azienda'); }, d.lavoroId, 'Su quale produzione?', 'azienda'); break;
     case 'sortt': ordinaPerOrario(d); touch(); renderEditKeep(); toast('Orari messi in ordine'); break;
     case 'now': setPath(d, b.dataset.f, nowHM()); touch(); renderEditKeep(); break;
     case 'cleart': setPath(d, b.dataset.f, ''); touch(); renderEditKeep(); break;
@@ -926,7 +932,7 @@ function cleanDay(d){
     id: d.id, data: RX_YMD.test(d.data) && !isNaN(new Date(d.data + 'T12:00')) ? d.data : today(),
     lavoroId: RX_ID.test(d.lavoroId) ? d.lavoroId : '', produzione: cStr(d.produzione, 200), prodotto: cStr(d.prodotto, 200), ruolo: cStr(d.ruolo, 200),
     loc: {addr: cStr(loc.addr, 500), lat: cNum(loc.lat, 90), lng: cNum(loc.lng, 180)},
-    orari: {}, custom: [], ordine: [], spese: {}, str: {f: cObj(d.str).f === true}, perm: {t: cHM(cObj(d.perm).t), t2: cHM(cObj(d.perm).t2), ...(cObj(d.perm).c104 === true ? {c104: true} : {})}, ferie: d.ferie === true, note: cStr(d.note, 5000), updated: cNum(d.updated, 1e15) || Date.now(),
+    orari: {}, custom: [], ordine: [], spese: {}, str: {f: cObj(d.str).f === true}, perm: {t: cHM(cObj(d.perm).t), t2: cHM(cObj(d.perm).t2), ...(cObj(d.perm).c104 === true ? {c104: true} : {})}, ferie: d.ferie === true, ferieT: {t: cHM(cObj(d.ferieT).t), t2: cHM(cObj(d.ferieT).t2)}, note: cStr(d.note, 5000), updated: cNum(d.updated, 1e15) || Date.now(),
   };
   if (n.loc.lat == null || n.loc.lng == null) n.loc.lat = n.loc.lng = null;
   ORARI.forEach(o => {
