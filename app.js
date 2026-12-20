@@ -172,12 +172,11 @@ function migrate(){ // giornate create prima dei lavori: raggruppate per nome un
 /* ================= MODELLO GIORNATA ================= */
 function newDay(lavoroId){
   const inLav = lavDays(lavoroId);
-  const last = inLav.at(-1) || [...S.days].sort(byDate).at(-1);
   const l = getLav(lavoroId);
   const d = {
     id: uid(), data: inLav.length && inLav.at(-1).data >= today() ? addDays(inLav.at(-1).data, 1) : today(),
     lavoroId, produzione: l?.produzione || '', prodotto: l?.prodotto || '',
-    ruolo: last?.ruolo || '', loc: inLav.at(-1)?.loc ? {...inLav.at(-1).loc} : {addr:'', lat:null, lng:null},
+    ruolo: l?.azienda ? '' : (inLav.filter(z => z.ruolo).at(-1)?.ruolo || [...S.days].filter(z => z.ruolo && !isAz(z)).sort(byDate).at(-1)?.ruolo || ''), loc: inLav.at(-1)?.loc ? {...inLav.at(-1).loc} : {addr:'', lat:null, lng:null},
     orari: {}, custom: [], spese: {}, note: '', updated: Date.now(),
   };
   S.settings.defOrari.forEach(k => d.orari[k] = {on:true, t:''});
@@ -594,7 +593,7 @@ function renderList(){
     </div>
     <div class="sumcard">
       <div><b>${days.length}</b><span>Giornate</span></div>
-      <div><b>${fmtH(ore)}</b><span>Door to door</span></div>
+      <div><b>${fmtH(ore)}</b><span>Ore lavorate</span></div>
       <div><b>${eur(sp)}</b><span>Spese</span></div>
     </div>
     ${days.length ? straordBox(straordTot(days, S.month !== 'all'), 'Straordinari del mese (solo app)', S.month === 'all' ? 'Scegli un mese per vedere il bonus ore.' : '') : ''}
@@ -643,7 +642,7 @@ function renderLavoro(){
       <div><b>${fmtH(days.reduce((a, z) => a + (span(z.perm?.t, z.perm?.t2) || 0), 0))}</b><span>Permessi</span></div>
     </div>` : `<div class="sumcard">
       <div><b>${t.giorni}</b><span>Giornate</span></div>
-      <div><b>${fmtH(t.ore)}</b><span>Door to door</span></div>
+      <div><b>${fmtH(t.ore)}</b><span>Ore lavorate</span></div>
       <div><b>${eur(t.spese)}</b><span>Spese</span></div>
     </div>`}
     ${righe.length && !l.azienda ? `<div class="brk">${righe.map(r => `<div><span>${esc(r.l)}</span><b>${esc(r.txt)}</b></div>`).join('')}<div class="tot"><span>Totale spese</span><b>${eur(t.spese)}</b></div></div>` : ''}
@@ -790,7 +789,7 @@ function refreshCalc(){
   $('#calc').innerHTML = isAz(cur) ? `
     <div class="stat"><b>${fmtH(ol)}</b><span>Durata lavoro</span></div>
     <div class="stat"><b>${p ? fmtH(p) : '—'}</b><span>Pause</span></div>` : `
-    <div class="stat"><b>${fmtH(ol)}</b><span>Door to door</span></div>
+    <div class="stat"><b>${fmtH(ol)}</b><span>Ore lavorate</span></div>
     <div class="stat"><b>${p ? fmtH(p) : '—'}</b><span>Pause</span></div>
     <div class="stat"><b>${fmtH(gt)}</b><span>Hotel → hotel</span></div>
     <div class="stat"><b>${eur(speseTot(cur))}</b><span>Spese giornata</span></div>`;
@@ -917,6 +916,14 @@ document.addEventListener('click', async e => {
     }
     case 'resetdef': S.settings.defOrari = ORARI.filter(o => o.def).map(o => o.k); S.settings.defSpese = SPESE.filter(o => o.def).map(o => o.k); S.settings.updated = Date.now(); saveNow(); toast('Voci predefinite ripristinate'); renderSettings(); break;
   }
+});
+// Il ruolo scritto in una giornata viene copiato nelle altre giornate della stessa produzione che non ce l'hanno
+document.addEventListener('change', e => {
+  const t = e.target; if (t.dataset.f !== 'ruolo' || !cur || isAz(cur) || !cur.ruolo.trim()) return;
+  const vuote = lavDays(cur.lavoroId).filter(z => z !== cur && !z.ruolo.trim());
+  if (!vuote.length) return;
+  vuote.forEach(z => { z.ruolo = cur.ruolo; z.updated = Date.now(); }); save();
+  toast(`Ruolo copiato in ${vuote.length} ${vuote.length === 1 ? 'altra giornata' : 'altre giornate'}`);
 });
 document.addEventListener('change', async e => {
   if (e.target.id !== 'restoreFile') return;
