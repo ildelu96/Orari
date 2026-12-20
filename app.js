@@ -606,8 +606,12 @@ function renderList(){
   $('#bar').innerHTML = `<button class="fab" data-a="new" aria-label="Nuova giornata">${ic('plus')}</button>`;
   if (S.tab === 'lavori') { $('#app').innerHTML = tabs + lavoriList(); return; }
   const days = monthDays();
-  const ore = days.reduce((s, d) => s + (oreLavorate(d) || 0), 0);
-  const sp = days.reduce((s, d) => s + speseTot(d), 0);
+  const stT = straordTot(days, S.month !== 'all');
+  const perm = days.reduce((s, d) => s + (span(d.perm?.t, d.perm?.t2) || 0), 0);
+  const ferieG = days.filter(d => d.ferie && !ferieOre(d)).length, ferieM = days.reduce((s, d) => s + (d.ferie ? span(d.ferieT?.t, d.ferieT?.t2) || 0 : 0), 0);
+  const tiles = [[days.length - ferieG, 'Giornate'], [fmtD(stT.totOre), 'Straordinari'], [fmtH(perm), 'Permessi'],
+    [ferieG || ferieM ? [ferieG ? `${ferieG} gg` : '', ferieM ? fmtH(ferieM) : ''].filter(Boolean).join(' + ') : '0', 'Ferie'],
+    ...(stT.extra ? [[fmtD(stT.extra), 'Punti MP']] : [])];
   const label = S.month === 'all' ? 'tutte le giornate' : monthLabel(S.month);
   $('#app').innerHTML = tabs + `
     <div class="month">
@@ -615,12 +619,10 @@ function renderList(){
       <h2>${esc(label)}</h2>
       <button class="ib" data-a="nextm" aria-label="Mese successivo">${ic('right')}</button>
     </div>
-    <div class="sumcard">
-      <div><b>${days.length}</b><span>Giornate</span></div>
-      <div><b>${fmtH(ore)}</b><span>Ore lavorate</span></div>
-      <div><b>${eur(sp)}</b><span>Spese</span></div>
+    <div class="sumcard multi" style="grid-template-columns:repeat(${tiles.length === 4 ? 2 : 3},1fr)">
+      ${tiles.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}
     </div>
-    ${days.length ? straordBox(straordTot(days, S.month !== 'all'), 'Straordinari del mese (solo app)', S.month === 'all' ? 'Scegli un mese per vedere il bonus ore.' : '') : ''}
+    ${days.length ? straordBox(stT, 'Straordinari del mese (solo app)', S.month === 'all' ? 'Scegli un mese per vedere il bonus ore.' : '') : ''}
     <div class="acts" style="margin-top:12px">
       <button class="btn sm ghost" data-a="sharemonth" ${days.length ? '' : 'disabled'}>${ic('chat')} Messaggio</button>
       <button class="btn sm ghost" data-a="xlsmonth" ${days.length && S.month !== 'all' ? '' : 'disabled'}>${ic('sheet')} Excel</button>
@@ -668,7 +670,7 @@ function renderLavoro(){
       <div><b>${fmtD(straordTot(days, false).ore)}</b><span>Straordinari</span></div>
     </div>`}
     ${righe.length && !l.azienda ? `<div class="brk">${righe.map(r => `<div><span>${esc(r.l)}</span><b>${esc(r.txt)}</b></div>`).join('')}<div class="tot"><span>Totale spese</span><b>${eur(t.spese)}</b></div></div>` : ''}
-    ${days.length ? straordBox(straordTot(days, false), 'Straordinari (solo app)', 'Il bonus ore mensile è nella scheda Per mese.') : ''}
+    ${days.length ? straordBox(straordTot(days, false), 'Straordinari (solo app)') : ''}
     <div class="acts" style="margin-top:12px">
       <button class="btn sm ghost" data-a="sharelav" ${days.length ? '' : 'disabled'}>${ic('chat')} Messaggio</button>
       <button class="btn sm ghost" data-a="csvlav" ${days.length ? '' : 'disabled'}>${ic('dl')} CSV</button>

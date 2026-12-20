@@ -312,3 +312,7 @@ details.mgrp[open]>summary{margin-bottom:10px}
 .empty-st .cbtn{display:inline-flex;width:auto;margin:22px auto 0;padding:0 18px}
 .empty-st.hero .cbtn svg{width:18px;height:18px;margin:0;filter:none;color:var(--acc)}
 .sumcard.two{grid-template-columns:repeat(2,1fr)}
+.sumcard.multi{padding:10px;gap:8px}
+.sumcard.multi div{border:0;background:#ffffff0a;border-radius:12px;padding:12px 4px}
+.sumcard.multi b{font-size:20px;white-space:nowrap}
+.sumcard.multi span{font-size:11px}
