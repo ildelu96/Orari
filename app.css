@@ -232,7 +232,8 @@ h1.brand:hover .ciak .top{animation:spclap .45s cubic-bezier(.6,0,.3,1.6)}
 .lc .q{color:#cfcfcf;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lc .r{color:var(--muted);font-size:13px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lc .r::first-letter{text-transform:uppercase}
-.lc .st{color:#bdbdbd;font-size:13px;margin-top:2px;white-space:nowrap}
+.lc .st{color:#bdbdbd;font-size:13px;margin-top:2px;line-height:1.6}
+.lc .st span{white-space:nowrap}
 .lc .st i,.dc .cw i{display:inline-block;width:3px;height:3px;border-radius:50%;background:var(--acc);margin:0 7px;vertical-align:middle}
 .amt{flex:none;align-self:flex-start;text-align:right;font-weight:700;font-size:15px;color:#fff;background:#e5161d1f;border:1px solid #e5161d40;border-radius:9px;padding:4px 8px}
 .amt small{display:block;font-size:10px;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}

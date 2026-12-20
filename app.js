@@ -651,16 +651,16 @@ function renderList(){
 function lavCard(l, k = 0){
   const days = lavDays(l.id), t = totali(days);
   const st = [`${t.giorni} ${t.giorni === 1 ? 'giornata' : 'giornate'}`];
-  // nella lista: straordinari per i lavori esterni, permessi per l'azienda (niente ore lavorate)
+  // nella lista: straordinari (e per l'azienda anche i permessi), niente ore lavorate
+  const o = straordTot(days, false).ore; if (o) st.push(`${fmtD(o)} straordinari`);
   if (l.azienda) { const p = days.reduce((a, z) => a + (span(z.perm?.t, z.perm?.t2) || 0), 0); if (p) st.push(`${fmtH(p)} permessi`); }
-  else { const o = straordTot(days, false).ore; if (o) st.push(`${fmtD(o)} straordinari`); }
   return `<button class="card lc ${l.archiviato ? 'arch' : ''}" data-a="openl" data-id="${esc(l.id)}" style="--i:${k}">
     <span class="av">${l.azienda ? ic('home') : ic('clap')}</span>
     <span class="lm">
       <span class="p">${esc(l.produzione || 'Senza produzione')}</span>
       ${l.prodotto ? `<span class="q">${esc(l.prodotto)}</span>` : ''}
       <span class="r">${esc(lavRange(days))}${days.at(-1)?.ruolo ? ' · ' + esc(days.at(-1).ruolo) : ''}</span>
-      <span class="st">${st.map(esc).join('<i></i>')}</span>
+      <span class="st">${st.map((x, i) => `<span>${i ? '<i></i>' : ''}${esc(x)}</span>`).join(' ')}</span>
     </span>
   </button>`;
 }
