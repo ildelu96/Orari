@@ -160,6 +160,19 @@ function newLavoro(produzione, prodotto){
 const isAz = d => d && (d.lavoroId === 'azienda' || getLav(d.lavoroId)?.azienda === true);
 function applyLav(d, l){ d.lavoroId = l.id; d.produzione = l.produzione; d.prodotto = l.prodotto; d.updated = Date.now(); }
 const tomb = id => { S.deleted[id] = Date.now(); };
+// ruolo più usato nelle giornate di un lavoro (a parità, il più recente)
+function ruoloLav(id){
+  const c = new Map(); lavDays(id).forEach(d => { const r = d.ruolo.trim(); if (r) c.set(r, (c.get(r) || 0) + 1); });
+  let best = '', n = 0; c.forEach((v, r) => { if (v >= n) { best = r; n = v; } }); return best;
+}
+// Una volta sola: nelle produzioni già inserite il ruolo va anche nelle giornate rimaste senza.
+// Un "ruolo" con dentro un orario (es. "Volo 9:30 - 10:50", dalla vecchia app) è una nota: passa nelle note.
+function ruoliPassati(){
+  if (S.settings.ruolo1) return; const now = Date.now();
+  S.days.forEach(d => { if (/\d{1,2}[:.]\d{2}/.test(d.ruolo)) { d.note = [d.note, d.ruolo.trim()].filter(Boolean).join(' · '); d.ruolo = ''; d.updated = now; } });
+  S.lavori.filter(l => !l.azienda).forEach(l => { const r = ruoloLav(l.id); if (r) lavDays(l.id).forEach(d => { if (!d.ruolo.trim()) { d.ruolo = r; d.updated = now; } }); });
+  S.settings.ruolo1 = true; saveNow();
+}
 function migrate(){ // giornate create prima dei lavori: raggruppate per nome una sola volta
   S.days.forEach(d => {
     const g = d.lavoroId && getLav(d.lavoroId);
@@ -1201,6 +1214,7 @@ function lavMore(l){
   const n = lavDays(l.id).length;
   const bg = sheet(`<h3>${esc(lavName(l))}</h3>
     <button class="it" data-close data-x="ren">${ic('film')} Modifica produzione / prodotto</button>
+    ${l.azienda ? '' : `<button class="it" data-close data-x="ruolo">${ic('check')} Ruolo per tutte le giornate</button>`}
     <button class="it" data-close data-x="merge">${ic('dup')} Unisci con un altro lavoro</button>
     ${l.archiviato ? `<button class="it" data-close data-x="arch">${ic('check')} Riattiva lavoro</button>` : ''}
     <button class="it red" data-close data-x="del">${ic('trash')} Elimina lavoro e ${n} ${n === 1 ? 'giornata' : 'giornate'}</button>`);
@@ -1214,6 +1228,16 @@ function lavMore(l){
         const p = $('#rp', b2).value.trim(); if (!p) { toast('Inserisci la produzione'); return; }
         l.produzione = p; l.prodotto = $('#rq', b2).value.trim(); l.updated = Date.now();
         lavDays(l.id).forEach(d => applyLav(d, l)); saveNow(); b2.remove(); renderLavoro(); toast('Lavoro aggiornato');
+      };
+    }
+    if (x === 'ruolo') {
+      const b2 = sheet(`<h3>Ruolo per tutte le giornate</h3>
+        <div class="fld"><label>Ruolo</label><input class="line" id="rr" value="${esc(ruoloLav(l.id))}" list="dl-rr" autocomplete="off"></div>
+        <div class="row"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" id="rrs">Applica a ${n} ${n === 1 ? 'giornata' : 'giornate'}</button></div>
+        <datalist id="dl-rr">${[...new Set(S.days.map(d => d.ruolo.trim()).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>`);
+      $('#rrs', b2).onclick = () => {
+        const r = $('#rr', b2).value.trim(); if (!r) { toast('Scrivi il ruolo'); return; }
+        lavDays(l.id).forEach(d => { if (d.ruolo !== r) { d.ruolo = r; d.updated = Date.now(); } }); saveNow(); b2.remove(); renderLavoro(); toast('Ruolo aggiornato in tutte le giornate');
       };
     }
     if (x === 'merge') pickLavoro(dest => {
@@ -1479,6 +1503,7 @@ if (splash) {
   else { sessionStorage.setItem('orari-splash', '1'); splashT = 1500; setTimeout(() => { splash.classList.add('out'); setTimeout(() => splash.remove(), 500); }, 1500); }
 }
 migrate();
+ruoliPassati();
 route();
 cloudStart();
 if ('serviceWorker' in navigator) {
