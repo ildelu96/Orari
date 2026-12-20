@@ -326,3 +326,7 @@ details.ygrp>summary span{flex:1;font-size:20px;font-weight:700;color:#fff}
 details.ygrp>summary small{color:var(--muted);font-size:13px}
 details.ygrp>summary svg{width:20px;height:20px;color:#888;transition:transform .2s}
 details.ygrp[open]>summary svg{transform:rotate(180deg)}
+/* firma in fondo alle pagine */
+.wrap{padding-bottom:24px}
+.credit{max-width:620px;margin:0 auto;padding:18px 16px calc(110px + env(safe-area-inset-bottom));text-align:center;color:#5a5a5a;font-size:12px;letter-spacing:.2px}
+.credit b{color:#8a8a8a;font-weight:600}

@@ -53,6 +53,7 @@ function load(){
   s.days ||= [];
   s.lavori ||= [];
   s.tab ||= 'lavori';
+  if (!/^\d{4}(-\d{2})?$/.test(s.month || '')) s.month = today().slice(0, 7); // 'all' (vecchio "mostra tutte") → mese corrente
   s.settings = Object.assign({
     nome:'', driveId:'',
     strTariffa:'15', strBonus:'15', strSoglia:'8', strNotte:'22',
@@ -598,7 +599,7 @@ function backTo(h){
 
 /* ================= LISTA ================= */
 function monthDays(){
-  return S.days.filter(d => S.month === 'all' || d.data.startsWith(S.month)).sort((a, b) => b.data.localeCompare(a.data) || b.updated - a.updated);
+  return S.days.filter(d => d.data.startsWith(S.month)).sort((a, b) => b.data.localeCompare(a.data) || b.updated - a.updated);
 }
 function renderList(){
   $('#hdr').innerHTML = `<h1 class="brand"><span class="mk">${CIAK}</span>Wrap <small>Time</small></h1>
@@ -607,14 +608,14 @@ function renderList(){
   $('#bar').innerHTML = `<button class="fab" data-a="new" aria-label="Nuova giornata">${ic('plus')}</button>`;
   if (S.tab === 'lavori') { $('#app').innerHTML = tabs + lavoriList(); return; }
   const days = monthDays();
-  const stT = straordTot(days, S.month !== 'all');
+  const anno = S.month.length === 4, stT = straordTot(days, !anno);
   const perm = days.reduce((s, d) => s + (span(d.perm?.t, d.perm?.t2) || 0), 0);
   const ferieG = days.filter(d => d.ferie && !ferieOre(d)).length, ferieM = days.reduce((s, d) => s + (d.ferie ? span(d.ferieT?.t, d.ferieT?.t2) || 0 : 0), 0);
   const ferieTxt = [ferieG ? `${ferieG} gg` : '', ferieM ? fmtH(ferieM) : ''].filter(Boolean).join(' + ');
   const pf = [perm ? `<small>P</small> ${esc(fmtH(perm))}` : '', ferieTxt ? `<small>F</small> ${esc(ferieTxt)}` : ''].filter(Boolean);
   const tiles = [[esc(days.length - ferieG), 'Giornate'], [esc(fmtD(stT.totOre)), 'Straordinari'], [pf.length ? pf.join('<br>') : '0', 'Perm. e ferie', pf.length > 1],
     ...(stT.extra ? [[esc(eur(stT.euroExtra)), 'Punti MP']] : [])];
-  const label = S.month === 'all' ? 'tutte le giornate' : monthLabel(S.month);
+  const label = anno ? 'Anno ' + S.month : monthLabel(S.month);
   $('#app').innerHTML = tabs + `
     <div class="month">
       <button class="ib" data-a="prevm" aria-label="Mese precedente">${ic('left')}</button>
@@ -624,12 +625,12 @@ function renderList(){
     <div class="sumcard multi" style="grid-template-columns:repeat(${tiles.length},1fr)">
       ${tiles.map(([v, l, due]) => `<div><b class="${due ? 'due' : ''}">${v}</b><span>${esc(l)}</span></div>`).join('')}
     </div>
-    ${days.length ? straordBox(stT, 'Straordinari del mese (solo app)', S.month === 'all' ? 'Scegli un mese per vedere il bonus ore.' : '') : ''}
+    ${days.length ? straordBox(stT, anno ? 'Straordinari dell\'anno (solo app)' : 'Straordinari del mese (solo app)') : ''}
     <div class="acts" style="margin-top:12px">
       <button class="btn sm ghost" data-a="sharemonth" ${days.length ? '' : 'disabled'}>${ic('chat')} Messaggio</button>
-      <button class="btn sm ghost" data-a="xlsmonth" ${days.length && S.month !== 'all' ? '' : 'disabled'}>${ic('sheet')} Excel</button>
+      <button class="btn sm ghost" data-a="xlsmonth" ${days.length && !anno ? '' : 'disabled'}>${ic('sheet')} Excel</button>
       <button class="btn sm ghost" data-a="csvmonth" ${days.length ? '' : 'disabled'}>${ic('dl')} CSV</button>
-      <button class="btn sm ghost" data-a="allmonths">${S.month === 'all' ? 'Mese corrente' : 'Mostra tutte'}</button>
+      <button class="btn sm ghost" data-a="allmonths">${anno ? 'Mese corrente' : 'Mostra anno'}</button>
     </div>
     ${days.length ? days.map((d, k) => card(d, false, k)).join('') : `<div class="empty-st">${ic('alarm')}<div>Nessuna giornata in questo periodo.<br>Tocca <b>+</b> per aggiungerne una.</div></div>`}`;
 }
@@ -659,9 +660,9 @@ function lavoriList(){
   if (!lavAperti) lavAperti = new Set([ora.slice(0, 4), ora]);
   const nome = m => cap(new Date(m + '-15T12:00').toLocaleDateString('it-IT', {month: 'long'}));
   return `<div style="height:14px"></div>${per[ora.slice(0, 4)]?.[ora] ? '' : `<p class="hint">Nessun lavoro in ${esc(monthLabel(ora))}. Tocca <b>+</b> per iniziare.</p>`}
-    ${Object.keys(per).sort().reverse().map(y => { const ms = Object.keys(per[y]).sort().reverse(), n = new Set(ms.flatMap(m => per[y][m])).size;
-      return `<details class="ygrp" data-k="${esc(y)}" ${lavAperti.has(y) ? 'open' : ''}><summary><span>${esc(y)}</span><small>${n} ${n === 1 ? 'lavoro' : 'lavori'}</small>${ic('down2')}</summary>
-        ${ms.map(m => `<details class="pick mgrp" data-k="${esc(m)}" ${lavAperti.has(m) ? 'open' : ''}><summary>${ic('folder')}<span>${esc(nome(m))}</span><small>${per[y][m].length} ${per[y][m].length === 1 ? 'lavoro' : 'lavori'}</small></summary>${per[y][m].sort(lavSort).map((l, k) => lavCard(l, k)).join('')}</details>`).join('')}
+    ${Object.keys(per).sort().reverse().map(y => { const ms = Object.keys(per[y]).sort().reverse();
+      return `<details class="ygrp" data-k="${esc(y)}" ${lavAperti.has(y) ? 'open' : ''}><summary><span>${esc(y)}</span>${ic('down2')}</summary>
+        ${ms.map(m => `<details class="pick mgrp" data-k="${esc(m)}" ${lavAperti.has(m) ? 'open' : ''}><summary>${ic('folder')}<span>${esc(nome(m))}</span></summary>${per[y][m].sort(lavSort).map((l, k) => lavCard(l, k)).join('')}</details>`).join('')}
       </details>`; }).join('')}`;
 }
 function renderLavoro(){
@@ -888,14 +889,15 @@ document.addEventListener('click', async e => {
     case 'lavmore': lavMore(curLav); break;
     case 'chlav': pickLavoro(l => { applyLav(d, l); touch(); renderEditKeep(); }, d.lavoroId, 'Sposta la giornata nel lavoro…'); break;
     case 'prevm': case 'nextm': {
-      const base = S.month === 'all' ? today().slice(0,7) : S.month;
+      if (S.month.length === 4) { S.month = String(+S.month + (a === 'prevm' ? -1 : 1)); save(); renderList(); break; }
+      const base = S.month;
       const dt = new Date(base + '-15T12:00'); dt.setMonth(dt.getMonth() + (a === 'prevm' ? -1 : 1));
       S.month = `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}`; save(); renderList(); break;
     }
-    case 'allmonths': S.month = S.month === 'all' ? today().slice(0,7) : 'all'; save(); renderList(); break;
-    case 'sharemonth': exportSheet(monthDays().reverse(), S.month === 'all' ? 'Tutte le giornate' : cap(monthLabel(S.month)), S.month === 'all' ? 'tutte' : S.month); break;
-    case 'xlsmonth': if (S.month !== 'all') excelSheet(S.month); break;
-    case 'csvmonth': shareFile(`orari-${S.month === 'all' ? 'tutti' : S.month}.csv`, csv(monthDays().reverse()), 'text/csv'); break;
+    case 'allmonths': S.month = S.month.length === 4 ? today().slice(0,7) : S.month.slice(0, 4); save(); renderList(); break;
+    case 'sharemonth': exportSheet(monthDays().reverse(), S.month.length === 4 ? 'Anno ' + S.month : cap(monthLabel(S.month)), S.month); break;
+    case 'xlsmonth': if (S.month.length === 7) excelSheet(S.month); break;
+    case 'csvmonth': shareFile(`orari-${S.month}.csv`, csv(monthDays().reverse()), 'text/csv'); break;
 
     // editor
     case 'togo': {
