@@ -487,7 +487,7 @@ function excelMese(ym){
     ds.forEach(z => {
       if (z.ferie) note.push('FERIE');
       const o = permOre(z); if (o) note.push(`PERMESSO ${String(o).replace('.', ',')} ${o === 1 ? 'ORA' : 'ORE'} (${z.perm.t}-${z.perm.t2})`);
-      const pr = [z.produzione, z.prodotto].filter(Boolean).join(' - '); if (pr && !note.includes(pr)) note.push(pr);
+      const pr = z.lavoroId === 'azienda' || getLav(z.lavoroId)?.azienda ? '' : [z.produzione, z.prodotto].filter(Boolean).join(' - '); if (pr && !note.includes(pr)) note.push(pr);
     });
     x = xCell(x, 'Q' + r, note.length ? 's' : '', note.join(' · '));
   }
@@ -709,6 +709,14 @@ function renderEdit(){
     <div class="lbl">Data</div>
     <div class="box">${ic('cal','ic')}<input type="date" data-f="data" value="${esc(d.data)}"></div>
 
+    <div class="lbl"><span>Ferie, permessi e festivo</span><span style="font-size:12px">solo app ed Excel</span></div>
+    <div class="flags">
+      <label><input type="checkbox" data-f="str.f" ${d.str?.f ? 'checked' : ''}> F · Festivo</label>
+      <label><input type="checkbox" data-f="ferie" ${d.ferie ? 'checked' : ''}> Ferie</label>
+    </div>
+    <div class="rowlbl"><span>Permesso / 104${permOre(d) ? ` · ${String(permOre(d)).replace('.', ',')} h` : ''}</span></div>
+    ${timeBox('perm.t', d.perm?.t || '', 'Permesso dalle', 'Dalle')}${timeBox('perm.t2', d.perm?.t2 || '', 'Permesso alle', 'Alle')}
+
     <div class="lbl">Orari</div>
     <details class="pick" ${ORARI.some(o => d.orari[o.k]?.on) ? '' : 'open'}>
       <summary>${ic('plus')} Scegli le voci della giornata</summary>
@@ -729,13 +737,6 @@ function renderEdit(){
     <div class="lbl">Note</div>
     <div class="box"><textarea data-f="note" rows="2" placeholder="Es. cambio location, straordinari, trasferta…" style="resize:vertical;padding:14px 0">${esc(d.note)}</textarea></div>
 
-    <div class="lbl"><span>Straordinari, permessi e ferie</span><span style="font-size:12px">solo app ed Excel</span></div>
-    <div class="flags">
-      <label><input type="checkbox" data-f="str.f" ${d.str?.f ? 'checked' : ''}> F · Festivo</label>
-      <label><input type="checkbox" data-f="ferie" ${d.ferie ? 'checked' : ''}> Ferie</label>
-    </div>
-    <div class="rowlbl"><span>Permesso / 104${permOre(d) ? ` · ${String(permOre(d)).replace('.', ',')} h` : ''}</span></div>
-    ${timeBox('perm.t', d.perm?.t || '', 'Permesso dalle', 'Dalle')}${timeBox('perm.t2', d.perm?.t2 || '', 'Permesso alle', 'Alle')}
     <div id="strbox" style="margin-top:8px"></div>
 
     <div class="calc" id="calc"></div>
