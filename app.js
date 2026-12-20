@@ -217,6 +217,13 @@ function voce(d, k){ // {l, t, info, path, def} per una chiave dell'ordine
   const i = d.custom.findIndex(c => c.id === k.slice(2)), c = d.custom[i];
   return {l: c.l, t: c.t, t2: c.via ? c.t2 : '', via: !!c.via, info: c.info, path: 'custom.' + i, ph: c.via ? 'N° / tratta (facoltativo)' : 'Dettagli (facoltativo)', custom: true};
 }
+function mettiAlPosto(d, k){ // sposta una voce tra le altre in base al suo orario, senza toccare il resto
+  const ord = ordine(d).filter(x => x !== k), m = toMin(voce(d, k).t); if (m == null) return false;
+  const i = ord.findIndex(x => { const y = toMin(voce(d, x).t); return y != null && y > m; });
+  if (i >= 0) ord.splice(i, 0, k);
+  else { let last = -1; ord.forEach((x, j) => { if (toMin(voce(d, x).t) != null) last = j; }); ord.splice(last + 1, 0, k); }
+  d.ordine = ord; return true;
+}
 function ordinaPerOrario(d){
   const ord = ordine(d), tm = k => toMin(voce(d, k).t);
   const con = ord.filter(k => tm(k) != null).sort((a, b) => tm(a) - tm(b)), senza = ord.filter(k => tm(k) == null);
@@ -298,9 +305,11 @@ function straordBox(t, titolo, nota){
 /* ================= MESSAGGIO ================= */
 // Testi esportati: elenco semplice, senza icone, senza location e senza nome; ruolo una sola volta
 const ruoli = days => [...new Set(days.map(d => (d.ruolo || '').trim()).filter(Boolean))].join(', ');
+const AZ_K = ['entrata_azienda', 'uscita_azienda'];
 function corpoGiornata(d, conTotale){ // righe di orari, ore e spese di una giornata (senza intestazione)
   const L = [];
-  const o = orariList(d);
+  // nei messaggi di una produzione gli orari dell'azienda non compaiono
+  const o = isAz(d) ? orariList(d) : ordine(d).filter(k => !AZ_K.includes(k.slice(2)) || k[0] !== 'o').map(k => voce(d, k)).filter(v => v.t || v.t2 || v.info);
   if (o.length) {
     L.push('Orari');
     o.forEach(x => L.push(`${x.l}: ${x.via ? `partenza ${x.t || '-'}, arrivo ${x.t2 || '-'}` : (x.t || '-')}${x.info ? ` (${x.info})` : ''}`));
@@ -397,7 +406,7 @@ function record(d){ // {colonna: valore} con i soli campi compilati
   put('Data', `${g}/${m}/${y}`); put('Giorno', cap(fmtDate(d.data, {weekday:'long'})));
   put('Produzione', d.produzione); put('Prodotto', d.prodotto); put('Ruolo', d.ruolo);
   ORARI.forEach(o => {
-    const x = d.orari[o.k]; if (!x?.on) return;
+    const x = d.orari[o.k]; if (!x?.on || (AZ_K.includes(o.k) && !isAz(d))) return;
     if (o.via) { put(o.l + ' partenza', x.t); put(o.l + ' arrivo', x.t2); } else put(o.l, x.t);
     if (o.info) put(o.l + ' (dettagli)', x.info);
   });
@@ -795,6 +804,7 @@ document.addEventListener('input', e => {
   touch();
   if (t.type === 'checkbox') { renderEditKeep(); return; }
   if (t.type === 'time') timeBtn(t);
+  if (t.type === 'time' && /^orari\.(entrata|uscita)_azienda\.t$/.test(f) && mettiAlPosto(cur, 'o:' + f.split('.')[1])) { renderEditKeep(); return; }
   if (f === 'data') $('#hdr h1').textContent = cap(fmtDate(cur.data, {weekday:'short', day:'numeric', month:'long'}));
   refreshCalc();
 });
@@ -860,7 +870,7 @@ document.addEventListener('click', async e => {
       const row = document.querySelector(`[data-row="${CSS.escape(k)}"]`); window.scrollBy(0, row.getBoundingClientRect().top - before);
       break;
     }
-    case 'mixaz': ['entrata_azienda', 'uscita_azienda'].forEach(k => { d.orari[k] ??= {on:false, t:''}; d.orari[k].on = true; }); touch(); renderEditKeep(); toast('Aggiunte entrata e uscita dall\'azienda: spostale nell\'ordine giusto'); break;
+    case 'mixaz': ['entrata_azienda', 'uscita_azienda'].forEach(k => { d.orari[k] ??= {on:false, t:''}; d.orari[k].on = true; }); touch(); renderEditKeep(); toast('Aggiunte entrata e uscita dall\'azienda: si mettono in ordine da sole'); break;
     case 'mixset': pickLavoro(l => { applyLav(d, l); ['entrata_azienda', 'uscita_azienda'].forEach(k => { d.orari[k] ??= {on:false, t:''}; d.orari[k].on = true; }); touch(); renderEditKeep(); toast('Giornata spostata sulla produzione, con entrata e uscita dall\'azienda'); }, d.lavoroId, 'Su quale produzione?', 'azienda'); break;
     case 'sortt': ordinaPerOrario(d); touch(); renderEditKeep(); toast('Orari messi in ordine'); break;
     case 'now': setPath(d, b.dataset.f, nowHM()); touch(); renderEditKeep(); break;
