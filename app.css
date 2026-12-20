@@ -285,7 +285,8 @@ h1.brand:hover .ciak .top{animation:spclap .45s cubic-bezier(.6,0,.3,1.6)}
 #splash{background:radial-gradient(circle at 50% 42%,#262626 0,#000 62%)}
 .sp-ciak{filter:drop-shadow(0 10px 30px #ffffff30)}
 header.top::after{background:linear-gradient(90deg,transparent,#ffffff70,transparent)}
-.tab.on,.btn.pri,.seg button.on{background:var(--acc);box-shadow:none}
+.btn.pri,.seg button.on{background:var(--acc);box-shadow:none}
+.tab.on{background:linear-gradient(180deg,#fff,#b9b9b9);color:#000;box-shadow:0 4px 14px #ffffff1f}
 .fab{background:var(--acc);box-shadow:0 8px 22px #0009}
 .sumcard{background:linear-gradient(160deg,#ffffff1c 0%,#0d0d0d 60%);border:1px solid #2a2a2a}
 .lc .av{background:linear-gradient(150deg,#fff,#a9a9a9);color:#000;box-shadow:0 6px 16px #ffffff1a}

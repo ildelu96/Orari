@@ -122,6 +122,7 @@ const I = {
   now:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   dup:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11M14.5 11.5v6M11.5 14.5h6"/>',
   up2:'<path d="m6 15 6-6 6 6"/>', down2:'<path d="m6 9 6 6 6-6"/>', sort:'<path d="M3 6h11M3 12h8M3 18h5M17 4v16M14 17l3 3 3-3"/>',
+  clap:'<path d="M3 11h18v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="m3.2 7.6 16.5-4.4.9 3.4L4.1 11z"/><path d="m8 6.3 2.4 3.4M13 5l2.4 3.4"/>',
   home:'<path d="M3 10.5 12 3l9 7.5M5 9v12h14V9M10 21v-6h4v6"/>',
   cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10.5 3.8 3.8 0 0 1 18 18z"/>',
   left:'<path d="M15 18l-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
@@ -598,9 +599,8 @@ function lavCard(l, k = 0){
   const days = lavDays(l.id), t = totali(days);
   const st = [`${t.giorni} ${t.giorni === 1 ? 'giornata' : 'giornate'}`];
   if (t.ore) st.push(fmtH(t.ore));
-  const ini = (l.produzione || '?').trim().charAt(0).toUpperCase();
   return `<button class="card lc ${l.archiviato ? 'arch' : ''}" data-a="openl" data-id="${esc(l.id)}" style="--i:${k}">
-    <span class="av">${l.azienda ? ic('home') : esc(ini)}</span>
+    <span class="av">${l.azienda ? ic('home') : ic('clap')}</span>
     <span class="lm">
       <span class="p">${esc(l.produzione || 'Senza produzione')}</span>
       ${l.prodotto ? `<span class="q">${esc(l.prodotto)}</span>` : ''}
