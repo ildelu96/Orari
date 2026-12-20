@@ -179,7 +179,7 @@ function newDay(lavoroId){
   const d = {
     id: uid(), data: inLav.length && inLav.at(-1).data >= today() ? addDays(inLav.at(-1).data, 1) : today(),
     lavoroId, produzione: l?.produzione || '', prodotto: l?.prodotto || '',
-    ruolo: l?.azienda ? '' : (inLav.filter(z => z.ruolo).at(-1)?.ruolo || [...S.days].filter(z => z.ruolo && !isAz(z)).sort(byDate).at(-1)?.ruolo || ''), loc: inLav.at(-1)?.loc ? {...inLav.at(-1).loc} : {addr:'', lat:null, lng:null},
+    ruolo: l?.azienda ? '' : (inLav.filter(z => z.ruolo).at(-1)?.ruolo || ''), loc: inLav.at(-1)?.loc ? {...inLav.at(-1).loc} : {addr:'', lat:null, lng:null},
     orari: {}, custom: [], spese: {}, note: '', updated: Date.now(),
   };
   S.settings.defOrari.forEach(k => d.orari[k] = {on:true, t:''});
@@ -958,11 +958,15 @@ document.addEventListener('click', async e => {
     case 'resetdef': S.settings.defOrari = ORARI.filter(o => o.def).map(o => o.k); S.settings.defSpese = SPESE.filter(o => o.def).map(o => o.k); S.settings.updated = Date.now(); saveNow(); toast('Voci predefinite ripristinate'); renderSettings(); break;
   }
 });
-// Il ruolo scritto in una giornata viene copiato nelle altre giornate della stessa produzione che non ce l'hanno
 document.addEventListener('toggle', e => { const d = e.target; if (lavAperti && d.matches?.('details.ygrp, details.mgrp')) d.open ? lavAperti.add(d.dataset.k) : lavAperti.delete(d.dataset.k); }, true);
+// Il ruolo scritto in una giornata viene copiato nelle altre giornate della stessa produzione:
+// quelle senza ruolo e quelle che avevano lo stesso ruolo di prima (così una correzione vale per tutto il lavoro)
+let ruoloPrima = '';
+document.addEventListener('focusin', e => { if (e.target.dataset?.f === 'ruolo' && cur) ruoloPrima = cur.ruolo; });
 document.addEventListener('change', e => {
   const t = e.target; if (t.dataset.f !== 'ruolo' || !cur || isAz(cur) || !cur.ruolo.trim()) return;
-  const vuote = lavDays(cur.lavoroId).filter(z => z !== cur && !z.ruolo.trim());
+  const vuote = lavDays(cur.lavoroId).filter(z => z !== cur && z.ruolo !== cur.ruolo && (!z.ruolo.trim() || (ruoloPrima.trim() && z.ruolo === ruoloPrima)));
+  ruoloPrima = cur.ruolo;
   if (!vuote.length) return;
   vuote.forEach(z => { z.ruolo = cur.ruolo; z.updated = Date.now(); }); save();
   toast(`Ruolo copiato in ${vuote.length} ${vuote.length === 1 ? 'altra giornata' : 'altre giornate'}`);
