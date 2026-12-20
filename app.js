@@ -317,10 +317,26 @@ function straordBox(t, titolo, nota){
 // Testi esportati: elenco semplice, senza icone, senza location e senza nome; ruolo una sola volta
 const ruoli = days => [...new Set(days.map(d => (d.ruolo || '').trim()).filter(Boolean))].join(', ');
 const AZ_K = ['entrata_azienda', 'uscita_azienda'];
+// Giornata mista set + azienda: nei messaggi e nel CSV della produzione si toglie tutta la parte in azienda,
+// cioè le voci con orario tra l'entrata e l'uscita dall'azienda (incluse), qualunque sia l'ordine.
+// Gli orari si contano dall'inizio della giornata (call), così funziona anche dopo mezzanotte.
+function parteAzienda(d){
+  const out = new Set(AZ_K.map(k => 'o:' + k)); if (isAz(d)) return new Set();
+  const ord = ordine(d), tE = toMin(d.orari.entrata_azienda?.on ? d.orari.entrata_azienda.t : ''), tU = toMin(d.orari.uscita_azienda?.on ? d.orari.uscita_azienda.t : '');
+  if (tE == null && tU == null) return out;
+  const tm = k => toMin(voce(d, k).t ?? '');
+  const s0 = toMin(T(d, 'call')) ?? ord.filter(k => !out.has(k)).map(tm).find(m => m != null) ?? 0;
+  const rel = m => (m - s0 + 1440) % 1440, a = tE != null ? rel(tE) : null, b = tU != null ? rel(tU) : null;
+  ord.forEach(k => {
+    const m = tm(k); if (m == null) return; const r = rel(m);
+    if (a != null && b != null ? (a <= b ? r >= a && r <= b : r >= a || r <= b) : r >= (a ?? b)) out.add(k);
+  });
+  return out;
+}
 function corpoGiornata(d, conTotale){ // righe di orari, ore e spese di una giornata (senza intestazione)
   const L = [];
   // nei messaggi di una produzione gli orari dell'azienda non compaiono
-  const o = isAz(d) ? orariList(d) : ordine(d).filter(k => !AZ_K.includes(k.slice(2)) || k[0] !== 'o').map(k => voce(d, k)).filter(v => v.t || v.t2 || v.info);
+  const az = parteAzienda(d), o = ordine(d).filter(k => !az.has(k)).map(k => voce(d, k)).filter(v => v.t || v.t2 || v.info);
   if (o.length) {
     L.push('Orari');
     o.forEach(x => L.push(`${x.l}: ${x.via ? `partenza ${x.t || '-'}, arrivo ${x.t2 || '-'}` : (x.t || '-')}${x.info ? ` (${x.info})` : ''}`));
@@ -411,17 +427,17 @@ function colonne(){
 }
 const MONEY = () => [...SPESE.map(s => s.l + ' €'), 'Totale spese €'];
 function record(d){ // {colonna: valore} con i soli campi compilati
-  const r = {};
+  const r = {}, az = parteAzienda(d);
   const put = (k, v) => { if (v !== '' && v != null) r[k] = v; };
   const [y, m, g] = d.data.split('-');
   put('Data', `${g}/${m}/${y}`); put('Giorno', cap(fmtDate(d.data, {weekday:'long'})));
   put('Produzione', d.produzione); put('Prodotto', d.prodotto); put('Ruolo', d.ruolo);
   ORARI.forEach(o => {
-    const x = d.orari[o.k]; if (!x?.on || (AZ_K.includes(o.k) && !isAz(d))) return;
+    const x = d.orari[o.k]; if (!x?.on || az.has('o:' + o.k)) return;
     if (o.via) { put(o.l + ' partenza', x.t); put(o.l + ' arrivo', x.t2); } else put(o.l, x.t);
     if (o.info) put(o.l + ' (dettagli)', x.info);
   });
-  put('Altri orari', d.custom.filter(c => c.t || c.t2 || c.info).map(c => `${c.l} ${c.t || ''}${c.via && c.t2 ? '-' + c.t2 : ''}${c.info ? ' ' + c.info : ''}`.trim()).join(' | '));
+  put('Altri orari', d.custom.filter(c => !az.has('c:' + c.id) && (c.t || c.t2 || c.info)).map(c => `${c.l} ${c.t || ''}${c.via && c.t2 ? '-' + c.t2 : ''}${c.info ? ' ' + c.info : ''}`.trim()).join(' | '));
   SPESE.forEach(s => { const x = d.spese[s.k]; if (!x?.on) return; if (x.fornito) put(s.l + ' €', 'fornito'); else if (x.v !== '' && x.v != null) put(s.l + ' €', Math.round(num(x.v) * 100) / 100); });
   if (SPESE.some(s => d.spese[s.k]?.on && !d.spese[s.k].fornito && d.spese[s.k].v !== '' && d.spese[s.k].v != null)) put('Totale spese €', Math.round(speseTot(d) * 100) / 100);
   put('Note spese', SPESE.filter(s => d.spese[s.k]?.on && d.spese[s.k].nota).map(s => `${s.l}: ${d.spese[s.k].nota}`).join(' | '));
