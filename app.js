@@ -123,6 +123,8 @@ const I = {
   dup:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11M14.5 11.5v6M11.5 14.5h6"/>',
   up2:'<path d="m6 15 6-6 6 6"/>', down2:'<path d="m6 9 6 6 6-6"/>', sort:'<path d="M3 6h11M3 12h8M3 18h5M17 4v16M14 17l3 3 3-3"/>',
   clap:'<path d="M3 11h18v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="m3.2 7.6 16.5-4.4.9 3.4L4.1 11z"/><path d="m8 6.3 2.4 3.4M13 5l2.4 3.4"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   home:'<path d="M3 10.5 12 3l9 7.5M5 9v12h14V9M10 21v-6h4v6"/>',
   cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10.5 3.8 3.8 0 0 1 18 18z"/>',
   left:'<path d="M15 18l-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
@@ -140,6 +142,15 @@ function lavRange(days){
   const a = days[0].data, b = days.at(-1).data;
   const f = (x, y) => fmtDate(x, y ? {day:'numeric', month:'short', year:'numeric'} : {day:'numeric', month:'short'});
   return a === b ? f(a, 1) : `dal ${f(a, a.slice(0,4) !== b.slice(0,4))} al ${f(b, 1)}`;
+}
+// Mese di un lavoro = mese della sua ultima giornata (o di creazione se vuoto).
+// I lavori dei mesi passati finiscono da soli nell'archivio, raggruppati per mese.
+const meseOra = () => today().slice(0, 7);
+function lavMese(l){ const ds = lavDays(l.id); if (ds.length) return ds.at(-1).data.slice(0, 7); const c = new Date(l.created || Date.now()); return `${c.getFullYear()}-${String(c.getMonth() + 1).padStart(2, '0')}`; }
+const lavAttivo = l => !l.archiviato && lavMese(l) >= meseOra();
+function perMese(list){ // [[ym, [lavori]]] dal più recente
+  const g = {}; list.forEach(l => (g[lavMese(l)] ??= []).push(l));
+  return Object.keys(g).sort().reverse().map(k => [k, g[k].sort(lavSort)]);
 }
 function newLavoro(produzione, prodotto){
   const l = {id: uid(), produzione: produzione.trim(), prodotto: (prodotto || '').trim(), created: Date.now(), updated: Date.now(), archiviato: false};
@@ -567,7 +578,7 @@ function monthDays(){
 }
 function renderList(){
   $('#hdr').innerHTML = `<h1 class="brand"><span class="mk">${CIAK}</span>Wrap <small>Time</small></h1>
-    <span class="hb">${cloudBtn()}<button class="ib" data-a="settings" aria-label="Impostazioni">${ic('gear')}</button></span>`;
+    <span class="hb"><button class="ib" data-a="search" aria-label="Cerca">${ic('search')}</button>${cloudBtn()}<button class="ib" data-a="settings" aria-label="Impostazioni">${ic('gear')}</button></span>`;
   const tabs = `<div class="tabs"><button class="tab ${S.tab === 'lavori' ? 'on' : ''}" data-a="tab" data-t="lavori">Lavori</button><button class="tab ${S.tab === 'mese' ? 'on' : ''}" data-a="tab" data-t="mese">Per mese</button></div>`;
   $('#bar').innerHTML = `<button class="fab" data-a="new" aria-label="Nuova giornata">${ic('plus')}</button>`;
   if (S.tab === 'lavori') { $('#app').innerHTML = tabs + lavoriList(); return; }
@@ -611,9 +622,11 @@ function lavCard(l, k = 0){
 }
 function lavSort(a, b){ const x = lavDays(a.id).at(-1)?.data || '', y = lavDays(b.id).at(-1)?.data || ''; return y.localeCompare(x) || b.created - a.created; }
 function lavoriList(){
-  const att = S.lavori.filter(l => !l.archiviato).sort(lavSort), arch = S.lavori.filter(l => l.archiviato).sort(lavSort);
+  const att = S.lavori.filter(lavAttivo).sort(lavSort), arch = S.lavori.filter(l => l.archiviato).sort(lavSort);
+  const vecchi = perMese(S.lavori.filter(l => !l.archiviato && !lavAttivo(l)));
   if (!S.lavori.length) return `<div class="empty-st hero">${CIAK}<h2>Pronti a girare</h2><div>Nessun lavoro ancora.<br>Tocca <b>+</b> per creare la prima giornata:<br>ti chiederò produzione e prodotto.</div></div>`;
-  return `<div style="height:14px"></div>${att.map((l, k) => lavCard(l, k)).join('') || '<p class="hint">Nessun lavoro attivo.</p>'}
+  return `<div style="height:14px"></div>${att.map((l, k) => lavCard(l, k)).join('') || `<p class="hint">Nessun lavoro in ${esc(monthLabel(meseOra()))}. Tocca <b>+</b> per iniziare.</p>`}
+    ${vecchi.length ? `<div class="lbl" style="margin-top:18px">Mesi passati</div>${vecchi.map(([ym, ls]) => `<details class="pick mgrp"><summary>${ic('folder')}<span>${esc(cap(monthLabel(ym)))}</span><small>${ls.length} ${ls.length === 1 ? 'lavoro' : 'lavori'}</small></summary>${ls.map((l, k) => lavCard(l, k)).join('')}</details>`).join('')}` : ''}
     ${arch.length ? `<details class="pick" style="margin-top:14px"><summary>Archiviati (${arch.length})</summary>${arch.map((l, k) => lavCard(l, k)).join('')}</details>` : ''}`;
 }
 function renderLavoro(){
@@ -831,6 +844,7 @@ document.addEventListener('click', async e => {
     case 'newin': newDayIn(curLav.id); break;
     case 'open': go('#/g/' + b.dataset.id); break;
     case 'openl': go('#/l/' + b.dataset.id); break;
+    case 'search': cerca(); break;
     case 'sharelav': exportSheet(lavDays(curLav.id), lavName(curLav), slug(lavName(curLav))); break;
     case 'csvlav': shareFile(`orari-${slug(lavName(curLav))}.csv`, csv(lavDays(curLav.id)), 'text/csv'); break;
     case 'lavmore': lavMore(curLav); break;
@@ -1006,6 +1020,30 @@ function sheet(html){
   bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) bg.remove(); });
   document.body.appendChild(bg); return bg;
 }
+// Ricerca in tutta la memoria: lavori e giornate (produzione, prodotto, ruolo, note, location, data)
+const norm = v => String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function cerca(){
+  const bg = sheet(`<h3>Cerca</h3>
+    <div class="box srch">${ic('search', 'ic')}<input id="q" type="search" placeholder="Lavoro, data, ruolo, location…" autocomplete="off" enterkeyhint="search"></div>
+    <div class="scroll tall" id="qr"><p class="hint" style="padding:0 8px">Scrivi il nome di una produzione o di un prodotto, oppure una data (es. 12/11, novembre 2026).</p></div>`);
+  const q = $('#q', bg), out = $('#qr', bg);
+  const testoDay = d => { const [y, m, g] = d.data.split('-'); return norm([d.produzione, d.prodotto, d.ruolo, d.note, d.loc?.addr, fmtDate(d.data), `${g}/${m}/${y}`, `${+g}/${+m}/${y}`, `${g}/${m}`, `${+g}/${+m}`, `${g}.${m}`, d.data, ...d.custom.map(c => c.l)].join(' | ')); };
+  q.oninput = () => {
+    const w = norm(q.value).split(/\s+/).filter(Boolean);
+    if (!w.length) { out.innerHTML = ''; return; }
+    const ok = t => w.every(x => t.includes(x));
+    const ls = S.lavori.filter(l => ok(norm(lavName(l)) + ' | ' + norm(cap(monthLabel(lavMese(l)))))).sort(lavSort).slice(0, 30);
+    const ds = S.days.filter(d => ok(testoDay(d))).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 60);
+    out.innerHTML = (ls.length ? `<div class="mh">Lavori</div>${ls.map(l => { const d = lavDays(l.id); return `<button class="it" data-ql="${esc(l.id)}">${ic(l.azienda ? 'home' : 'clap')}<div>${esc(lavName(l))}<small>${d.length} ${d.length === 1 ? 'giornata' : 'giornate'} · ${esc(lavRange(d))}</small></div></button>`; }).join('')}` : '')
+      + (ds.length ? `<div class="mh">Giornate</div>${ds.map(d => `<button class="it" data-qd="${esc(d.id)}">${ic('cal')}<div>${esc(cap(fmtDate(d.data)))}<small>${esc(lavName(getLav(d.lavoroId)))}${d.ruolo ? ' · ' + esc(d.ruolo) : ''}</small></div></button>`).join('')}` : '')
+      || '<p class="hint" style="padding:0 8px">Nessun risultato.</p>';
+  };
+  bg.addEventListener('click', e => {
+    const a = e.target.closest('[data-ql],[data-qd]'); if (!a) return;
+    bg.remove(); go(a.dataset.ql ? '#/l/' + a.dataset.ql : '#/g/' + a.dataset.qd);
+  });
+  setTimeout(() => q.focus(), 50);
+}
 function shareSheet(d){
   const msg = messaggio(d), subj = `Orari ${fmtDate(d.data, {day:'numeric', month:'long'})} – ${d.produzione}`;
   const bg = sheet(`<h3>Invia gli orari</h3>
@@ -1072,16 +1110,20 @@ function lavAzienda(){
   return l;
 }
 function pickLavoro(cb, currentId, title, excludeId){
-  const list = S.lavori.filter(l => !l.archiviato && l.id !== excludeId && !l.azienda).sort(lavSort);
+  const list = S.lavori.filter(l => l.id !== excludeId && !l.azienda && (lavAttivo(l) || l.id === currentId)).sort(lavSort);
+  const old = S.lavori.filter(l => l.id !== excludeId && !l.azienda && !list.includes(l)).sort(lavSort);
+  const itm = l => { const ds = lavDays(l.id); return `<button class="it ${l.id === currentId ? 'cur' : ''}" data-lid="${esc(l.id)}">${ic('clap')}<div>${esc(lavName(l))}<small>${ds.length} ${ds.length === 1 ? 'giornata' : 'giornate'} · ${esc(lavRange(ds))}</small></div></button>`; };
   const bg = sheet(`<h3>${esc(title)}</h3>
     ${excludeId === 'azienda' ? '' : `<button class="it az ${currentId === 'azienda' ? 'cur' : ''}" data-az="1">${ic('home')}<div>Azienda</div></button>`}
-    <div class="scroll">${list.map(l => { const ds = lavDays(l.id); return `<button class="it ${l.id === currentId ? 'cur' : ''}" data-lid="${esc(l.id)}">${ic('film')}<div>${esc(lavName(l))}<small>${ds.length} ${ds.length === 1 ? 'giornata' : 'giornate'} · ${esc(lavRange(ds))}</small></div></button>`; }).join('')
-      || '<p class="hint" style="padding:0 8px">Nessun lavoro: creane uno qui sotto.</p>'}</div>
+    <div class="scroll">${list.map(itm).join('')
+      || `<p class="hint" style="padding:0 8px">Nessun lavoro in ${esc(monthLabel(meseOra()))}: creane uno qui sotto${old.length ? ' o riaprine uno passato' : ''}.</p>`}</div>
     <h3>Nuovo lavoro</h3>
     <div class="fld"><label>Produzione *</label><input class="line" id="np" list="dl-np" autocomplete="off">
       <label>Prodotto</label><input class="line" id="nq" list="dl-nq" autocomplete="off"></div>
     <div class="warn" id="nw"></div>
     <div class="row"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" id="nc">${ic('plus')} Crea lavoro</button></div>
+    ${old.length ? `<label class="chk reopen"><input type="checkbox" id="ro"> Riapri un lavoro di un mese passato</label>
+    <div class="scroll" id="rol" hidden>${perMese(old).map(([ym, ls]) => `<div class="mh">${esc(cap(monthLabel(ym)))}</div>${ls.map(itm).join('')}`).join('')}</div>` : ''}
     <datalist id="dl-np">${[...new Set(S.lavori.map(l => l.produzione).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
     <datalist id="dl-nq">${[...new Set(S.lavori.map(l => l.prodotto).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>`);
   const np = $('#np', bg), nq = $('#nq', bg), nw = $('#nw', bg);
@@ -1090,10 +1132,11 @@ function pickLavoro(cb, currentId, title, excludeId){
     nw.textContent = np.value.trim() && same.length ? `Esiste già un lavoro con questo nome: ne verrà creato uno nuovo separato. Per usare quello esistente toccalo nell'elenco sopra.` : '';
   };
   np.oninput = nq.oninput = check;
+  const ro = $('#ro', bg); if (ro) ro.onchange = () => { $('#rol', bg).hidden = !ro.checked; if (ro.checked) $('#rol', bg).scrollIntoView({block:'nearest', behavior:'smooth'}); };
   bg.addEventListener('click', e => {
     if (e.target.closest('[data-az]')) { const l = lavAzienda(); saveNow(); bg.remove(); cb(l); return; }
     const it = e.target.closest('[data-lid]');
-    if (it) { bg.remove(); cb(getLav(it.dataset.lid)); }
+    if (it) { const l = getLav(it.dataset.lid); if (l.archiviato) { l.archiviato = false; l.updated = Date.now(); } bg.remove(); cb(l); }
   });
   $('#nc', bg).onclick = () => {
     if (!np.value.trim()) { np.focus(); toast('Inserisci la produzione'); return; }

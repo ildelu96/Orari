@@ -297,3 +297,15 @@ header.top::after{background:linear-gradient(90deg,transparent,#ffffff70,transpa
 .card{background:linear-gradient(180deg,#151515,#0e0e0e)}
 .lc .av svg{width:24px;height:24px;stroke-width:2.2}
 .sheet button.it.az{border:1px dashed #444;margin-bottom:6px}
+/* archivio per mese, ricerca, riapri lavoro */
+details.mgrp{margin-top:10px}
+details.mgrp>summary{display:flex;align-items:center;gap:10px}
+details.mgrp>summary svg{width:20px;height:20px}
+details.mgrp>summary span{flex:1;color:#fff;font-weight:600}
+details.mgrp>summary small{color:var(--muted);font-size:13px}
+details.mgrp[open]>summary{margin-bottom:10px}
+.sheet .mh{padding:12px 10px 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.sheet .scroll.tall{max-height:62vh}
+.sheet .srch{margin:4px 0 8px}
+.sheet .srch input{flex:1;background:none;border:0;color:#fff;font-size:17px;outline:none;min-width:0}
+.sheet label.reopen{display:flex;align-items:center;gap:10px;padding:16px 8px 6px;color:#ddd;font-size:15px}
