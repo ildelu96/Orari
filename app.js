@@ -5,7 +5,7 @@
 // via: voce di viaggio con orario di partenza (t) e di arrivo (t2)
 const ORARI = [
   {k:'partenza_casa',     l:'Partenza casa'},
-  {k:'entrata_azienda',   l:'Entrata in azienda'},
+  {k:'entrata_azienda',   l:'Arrivo in azienda'},
   {k:'arrivo_aeroporto',  l:'Arrivo aeroporto'},
   {k:'volo_andata',       l:'Volo andata', via:true, info:'N° volo / tratta (es. AZ1580 Roma-Cagliari)'},
   {k:'treno_andata',      l:'Treno andata', via:true, info:'N° treno / tratta (es. FR 9512 Roma-Napoli)'},
@@ -331,6 +331,12 @@ function parteAzienda(d){
     const m = tm(k); if (m == null) return; const r = rel(m);
     if (a != null && b != null ? (a <= b ? r >= a && r <= b : r >= a || r <= b) : r >= (a ?? b)) out.add(k);
   });
+  // la produzione paga fino all'arrivo in azienda (o dalla partenza dall'azienda): quell'orario resta nel messaggio
+  const set = ord.filter(k => !out.has(k)).map(tm).filter(m => m != null).map(rel);
+  // prima set e poi azienda se l'arrivo in azienda è più vicino alla fine del set che l'uscita all'inizio
+  const dopo = a != null ? a - (set.length ? Math.max(...set) : 0) : Infinity, prima = b != null ? 1440 - b : Infinity;
+  if (a != null && dopo >= 0 && dopo <= prima) out.delete('o:entrata_azienda');
+  else if (b != null) out.delete('o:uscita_azienda');
   return out;
 }
 function corpoGiornata(d, conTotale){ // righe di orari, ore e spese di una giornata (senza intestazione)
@@ -899,8 +905,8 @@ document.addEventListener('click', async e => {
       const row = document.querySelector(`[data-row="${CSS.escape(k)}"]`); window.scrollBy(0, row.getBoundingClientRect().top - before);
       break;
     }
-    case 'mixaz': ['entrata_azienda', 'uscita_azienda'].forEach(k => { d.orari[k] ??= {on:false, t:''}; d.orari[k].on = true; }); touch(); renderEditKeep(); toast('Aggiunte entrata e uscita dall\'azienda: si mettono in ordine da sole'); break;
-    case 'mixset': pickLavoro(l => { applyLav(d, l); ['entrata_azienda', 'uscita_azienda'].forEach(k => { d.orari[k] ??= {on:false, t:''}; d.orari[k].on = true; }); touch(); renderEditKeep(); toast('Giornata spostata sulla produzione, con entrata e uscita dall\'azienda'); }, d.lavoroId, 'Su quale produzione?', 'azienda'); break;
+    case 'mixaz': ['entrata_azienda', 'uscita_azienda'].forEach(k => { d.orari[k] ??= {on:false, t:''}; d.orari[k].on = true; }); touch(); renderEditKeep(); toast('Aggiunti arrivo e uscita dall\'azienda: si mettono in ordine da soli'); break;
+    case 'mixset': pickLavoro(l => { applyLav(d, l); ['entrata_azienda', 'uscita_azienda'].forEach(k => { d.orari[k] ??= {on:false, t:''}; d.orari[k].on = true; }); touch(); renderEditKeep(); toast('Giornata spostata sulla produzione, con arrivo e uscita dall\'azienda'); }, d.lavoroId, 'Su quale produzione?', 'azienda'); break;
     case 'sortt': ordinaPerOrario(d); touch(); renderEditKeep(); toast('Orari messi in ordine'); break;
     case 'now': setPath(d, b.dataset.f, nowHM()); touch(); renderEditKeep(); break;
     case 'cleart': setPath(d, b.dataset.f, ''); touch(); renderEditKeep(); break;
