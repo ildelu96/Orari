@@ -660,14 +660,12 @@ function renderLavoro(){
   const righe = speseRighe(t);
   $('#app').innerHTML = `
     <div class="ltitle"><h2>${esc(l.produzione || 'Senza produzione')}</h2><div>${esc(l.prodotto || '')}${l.prodotto ? ' · ' : ''}${esc(lavRange(days))}${l.archiviato ? ' · archiviato' : ''}</div></div>
-    ${l.azienda ? `<div class="sumcard">
+    ${l.azienda ? `<div class="sumcard two">
       <div><b>${t.giorni}</b><span>Giornate</span></div>
-      <div><b>${fmtH(t.ore)}</b><span>Durata lavoro</span></div>
       <div><b>${fmtH(days.reduce((a, z) => a + (span(z.perm?.t, z.perm?.t2) || 0), 0))}</b><span>Permessi</span></div>
-    </div>` : `<div class="sumcard">
+    </div>` : `<div class="sumcard two">
       <div><b>${t.giorni}</b><span>Giornate</span></div>
-      <div><b>${fmtH(t.ore)}</b><span>Ore lavorate</span></div>
-      <div><b>${eur(t.spese)}</b><span>Spese</span></div>
+      <div><b>${fmtD(straordTot(days, false).ore)}</b><span>Straordinari</span></div>
     </div>`}
     ${righe.length && !l.azienda ? `<div class="brk">${righe.map(r => `<div><span>${esc(r.l)}</span><b>${esc(r.txt)}</b></div>`).join('')}<div class="tot"><span>Totale spese</span><b>${eur(t.spese)}</b></div></div>` : ''}
     ${days.length ? straordBox(straordTot(days, false), 'Straordinari (solo app)', 'Il bonus ore mensile è nella scheda Per mese.') : ''}
