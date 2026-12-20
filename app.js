@@ -609,9 +609,10 @@ function renderList(){
   const stT = straordTot(days, S.month !== 'all');
   const perm = days.reduce((s, d) => s + (span(d.perm?.t, d.perm?.t2) || 0), 0);
   const ferieG = days.filter(d => d.ferie && !ferieOre(d)).length, ferieM = days.reduce((s, d) => s + (d.ferie ? span(d.ferieT?.t, d.ferieT?.t2) || 0 : 0), 0);
-  const tiles = [[days.length - ferieG, 'Giornate'], [fmtD(stT.totOre), 'Straordinari'], [fmtH(perm), 'Permessi'],
-    [ferieG || ferieM ? [ferieG ? `${ferieG} gg` : '', ferieM ? fmtH(ferieM) : ''].filter(Boolean).join(' + ') : '0', 'Ferie'],
-    ...(stT.extra ? [[fmtD(stT.extra), 'Punti MP']] : [])];
+  const ferieTxt = [ferieG ? `${ferieG} gg` : '', ferieM ? fmtH(ferieM) : ''].filter(Boolean).join(' + ');
+  const pf = [perm ? `<small>P</small> ${esc(fmtH(perm))}` : '', ferieTxt ? `<small>F</small> ${esc(ferieTxt)}` : ''].filter(Boolean);
+  const tiles = [[esc(days.length - ferieG), 'Giornate'], [esc(fmtD(stT.totOre)), 'Straordinari'], [pf.length ? pf.join('<br>') : '0', 'Perm. e ferie', pf.length > 1],
+    ...(stT.extra ? [[esc(fmtD(stT.extra)), 'Punti MP']] : [])];
   const label = S.month === 'all' ? 'tutte le giornate' : monthLabel(S.month);
   $('#app').innerHTML = tabs + `
     <div class="month">
@@ -619,8 +620,8 @@ function renderList(){
       <h2>${esc(label)}</h2>
       <button class="ib" data-a="nextm" aria-label="Mese successivo">${ic('right')}</button>
     </div>
-    <div class="sumcard multi" style="grid-template-columns:repeat(${tiles.length === 4 ? 2 : 3},1fr)">
-      ${tiles.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}
+    <div class="sumcard multi" style="grid-template-columns:repeat(${tiles.length},1fr)">
+      ${tiles.map(([v, l, due]) => `<div><b class="${due ? 'due' : ''}">${v}</b><span>${esc(l)}</span></div>`).join('')}
     </div>
     ${days.length ? straordBox(stT, 'Straordinari del mese (solo app)', S.month === 'all' ? 'Scegli un mese per vedere il bonus ore.' : '') : ''}
     <div class="acts" style="margin-top:12px">
