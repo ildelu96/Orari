@@ -541,7 +541,7 @@ function excelMese(ym){
     const po = ds.reduce((t, z) => t + permOre(z), 0);
     x = xCell(x, 'P' + r, po ? 'n' : '', po);
     const note = [];
-    if (ds.some(z => z.str?.f)) note.push('FESTIVO');
+    if (ds.some(z => z.str?.f && isAz(z))) note.push('FESTIVO'); // solo nelle giornate in azienda: sul set basta il nome del lavoro
     ds.forEach(z => {
       if (z.ferie) { const f = ferieOre(z); note.push(f ? `FERIE ${oreTxt(f)} (${z.ferieT.t}-${z.ferieT.t2})` : 'FERIE'); }
       const o = permOre(z); if (o) note.push(`PERMESSO ${z.perm.c104 ? '104 ' : ''}${oreTxt(o)} (${z.perm.t}-${z.perm.t2})`);
