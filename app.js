@@ -968,7 +968,7 @@ document.addEventListener('change', e => {
   vuote.forEach(z => { z.ruolo = cur.ruolo; z.updated = Date.now(); }); save();
   toast(`Ruolo copiato in ${vuote.length} ${vuote.length === 1 ? 'altra giornata' : 'altre giornate'}`);
 });
-/* ===== IMPORTAZIONE TEMPORANEA dalla vecchia app (file LAVORI.xlsx) — da togliere dopo l'uso =====
+/* ===== IMPORTAZIONE TEMPORANEA dalla vecchia app (file LAVORI .csv o .xlsx) — da togliere dopo l'uso =====
    Legge il file sul dispositivo (niente rete), crea le giornate e salta i doppioni:
    stessa giornata già importata, oppure stessa data con la stessa produzione o con gli stessi call e wrap. */
 async function unzipXlsx(buf){
@@ -987,19 +987,39 @@ async function unzipXlsx(buf){
   }
   return out;
 }
+function righeCsv(txt){ // CSV con virgolette (separatore , o ;)
+  txt = txt.replace(/^\ufeff/, '');
+  const sep = (txt.split('\n')[0].match(/;/g) || []).length > (txt.split('\n')[0].match(/,/g) || []).length ? ';' : ',';
+  const out = []; let row = [], f = '', q = false;
+  for (let i = 0; i < txt.length; i++) {
+    const c = txt[i];
+    if (q) { if (c === '"') { if (txt[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === sep) { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; row.push(f); out.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); out.push(row); }
+  return out.filter(r => r.some(x => x.trim()));
+}
 async function leggiVecchiaApp(file){
-  const z = await unzipXlsx(await file.arrayBuffer()), P = new DOMParser();
+  const csv = /\.csv$/i.test(file.name) || /csv/.test(file.type);
+  return righeVecchiaApp(csv ? righeCsv(await file.text()) : xlsxRows(await unzipXlsx(await file.arrayBuffer()), new DOMParser()));
+}
+function xlsxRows(z, P){
   const ss = z['xl/sharedStrings.xml'] ? [...P.parseFromString(z['xl/sharedStrings.xml'], 'application/xml').getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
   const sh = P.parseFromString(z['xl/worksheets/sheet1.xml'] || '', 'application/xml');
   const col = r => [...r.replace(/\d+$/, '')].reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0) - 1;
-  const rows = [...sh.getElementsByTagName('row')].map(r => { const a = []; [...r.getElementsByTagName('c')].forEach(c => {
+  return [...sh.getElementsByTagName('row')].map(r => { const a = []; [...r.getElementsByTagName('c')].forEach(c => {
     const t = c.getAttribute('t'), vv = c.getElementsByTagName('v')[0]?.textContent ?? '', is = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
     a[col(c.getAttribute('r') || 'A1')] = t === 's' ? (ss[+vv] ?? '') : t === 'inlineStr' ? is : t === 'str' || t === 'b' || t === 'e' ? vv : (vv === '' ? '' : +vv); }); return a; });
+}
+function righeVecchiaApp(rows){
   const H = (rows.shift() || []).map(h => String(h ?? '').trim().toUpperCase()), ix = k => H.indexOf(k);
   if (ix('PRODUZIONE') < 0 || ix('DATA') < 0) throw new Error('formato');
   const s1 = x => String(x ?? '').trim();
   const ymd = x => { if (typeof x === 'number' && x > 20000 && x < 80000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(x) * 864e5); return d.toISOString().slice(0, 10); }
-    const m = s1(x).match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : RX_YMD.test(s1(x)) ? s1(x) : ''; };
+    const m = s1(x).match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})$/); return m ? `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : RX_YMD.test(s1(x)) ? s1(x) : ''; };
   const hm = x => { if (typeof x === 'number' && x >= 0) { const m = Math.round((x % 1) * 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
     const m = s1(x).match(/^(\d{1,2})[:.](\d{2})/); return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : ''; };
   const MAP = {'PARTENZA MOVIE PEOPLE':'partenza_mp', 'CALL TIME':'call', 'PAUSA 1':'pausa1', 'FINE PAUSA 1':'fine_pausa1', 'PAUSA 2':'pausa2', 'FINE PAUSA 2':'fine_pausa2', 'WRAP TIME':'wrap', 'ARRIVO MOVIE PEOPLE':'arrivo_mp'};
@@ -1014,7 +1034,7 @@ async function leggiVecchiaApp(file){
   }).filter(Boolean);
 }
 async function importaVecchiaApp(file){
-  let righe; try { if (file.size > 20e6) throw 0; righe = await leggiVecchiaApp(file); } catch(e) { toast('File non riconosciuto: serve il file LAVORI.xlsx della vecchia app', 5000); return; }
+  let righe; try { if (file.size > 20e6) throw 0; righe = await leggiVecchiaApp(file); } catch(e) { toast('File non riconosciuto: serve il file LAVORI (CSV o Excel) della vecchia app', 5000); return; }
   const norm2 = t => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ');
   const doppio = (x, lista) => lista.some(d => d.id === x.id || (d.data === x.data && (norm2(d.produzione) === norm2(x.produzione) || (T(d, 'call') && T(d, 'call') === x.orari.call?.t && T(d, 'wrap') === x.orari.wrap?.t))));
   const nuove = [];
@@ -1531,8 +1551,8 @@ ${cloudCard()}
         <button class="btn sm" data-a="restore">${ic('up')} Ripristina</button>
       </div>
       <input type="file" id="restoreFile" accept="application/json,.json" hidden>
-      <button class="btn sm ghost" data-a="impold" style="margin-top:10px;width:100%">${ic('up')} Importa dalla vecchia app (.xlsx)</button>
-      <input type="file" id="impFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <button class="btn sm ghost" data-a="impold" style="margin-top:10px;width:100%">${ic('up')} Importa dalla vecchia app (CSV o Excel)</button>
+      <input type="file" id="impFile" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
       <p style="color:var(--muted)">Senza cloud i dati sono salvati solo nel browser di questo dispositivo: collega Google Drive (qui sopra) o fai un backup per non perderli.</p>
     </div>`;
 }
