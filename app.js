@@ -142,7 +142,8 @@ function newLavoro(produzione, prodotto){
   const l = {id: uid(), produzione: produzione.trim(), prodotto: (prodotto || '').trim(), created: Date.now(), updated: Date.now(), archiviato: false};
   S.lavori.push(l); return l;
 }
-function applyLav(d, l){ d.lavoroId = l.id; d.produzione = l.produzione; d.prodotto = l.prodotto; d.updated = Date.now(); }
+const isAz = d => d && (d.lavoroId === 'azienda' || getLav(d.lavoroId)?.azienda === true);
+function applyLav(d, l){ if (l.azienda) { d.spese = {}; d.loc = {}; } d.lavoroId = l.id; d.produzione = l.produzione; d.prodotto = l.prodotto; d.updated = Date.now(); }
 const tomb = id => { S.deleted[id] = Date.now(); };
 function migrate(){ // giornate create prima dei lavori: raggruppate per nome una sola volta
   S.days.forEach(d => {
@@ -486,7 +487,7 @@ function excelMese(ym){
     const note = [];
     ds.forEach(z => {
       if (z.ferie) note.push('FERIE');
-      const o = permOre(z); if (o) note.push(`PERMESSO ${String(o).replace('.', ',')} ${o === 1 ? 'ORA' : 'ORE'} (${z.perm.t}-${z.perm.t2})`);
+      const o = permOre(z); if (o) note.push(`PERMESSO ${z.perm.c104 ? '104 ' : ''}${String(o).replace('.', ',')} ${o === 1 ? 'ORA' : 'ORE'} (${z.perm.t}-${z.perm.t2})`);
       const pr = z.lavoroId === 'azienda' || getLav(z.lavoroId)?.azienda ? '' : [z.produzione, z.prodotto].filter(Boolean).join(' - '); if (pr && !note.includes(pr)) note.push(pr);
     });
     x = xCell(x, 'Q' + r, note.length ? 's' : '', note.join(' · '));
@@ -614,12 +615,16 @@ function renderLavoro(){
   const righe = speseRighe(t);
   $('#app').innerHTML = `
     <div class="ltitle"><h2>${esc(l.produzione || 'Senza produzione')}</h2><div>${esc(l.prodotto || '')}${l.prodotto ? ' · ' : ''}${esc(lavRange(days))}${l.archiviato ? ' · archiviato' : ''}</div></div>
-    <div class="sumcard">
+    ${l.azienda ? `<div class="sumcard">
+      <div><b>${t.giorni}</b><span>Giornate</span></div>
+      <div><b>${fmtH(t.ore)}</b><span>Durata lavoro</span></div>
+      <div><b>${fmtH(days.reduce((a, z) => a + (span(z.perm?.t, z.perm?.t2) || 0), 0))}</b><span>Permessi</span></div>
+    </div>` : `<div class="sumcard">
       <div><b>${t.giorni}</b><span>Giornate</span></div>
       <div><b>${fmtH(t.ore)}</b><span>Door to door</span></div>
       <div><b>${eur(t.spese)}</b><span>Spese</span></div>
-    </div>
-    ${righe.length ? `<div class="brk">${righe.map(r => `<div><span>${esc(r.l)}</span><b>${esc(r.txt)}</b></div>`).join('')}<div class="tot"><span>Totale spese</span><b>${eur(t.spese)}</b></div></div>` : ''}
+    </div>`}
+    ${righe.length && !l.azienda ? `<div class="brk">${righe.map(r => `<div><span>${esc(r.l)}</span><b>${esc(r.txt)}</b></div>`).join('')}<div class="tot"><span>Totale spese</span><b>${eur(t.spese)}</b></div></div>` : ''}
     ${days.length ? straordBox(straordTot(days, false), 'Straordinari (solo app)', 'Il bonus ore mensile è nella scheda Per mese.') : ''}
     <div class="acts" style="margin-top:12px">
       <button class="btn sm ghost" data-a="sharelav" ${days.length ? '' : 'disabled'}>${ic('chat')} Messaggio</button>
@@ -634,7 +639,7 @@ function card(d, inLav, k = 0){
   const wd = dt.toLocaleDateString('it-IT', {weekday:'short'}).replace('.', ''), mo = dt.toLocaleDateString('it-IT', {month:'short'}).replace('.', '');
   // linea del tempo door to door: partenza → ritorno, sotto call e wrap
   const pz = [['pausa1', 'fine_pausa1'], ['pausa2', 'fine_pausa2']].map(([x, y]) => T(d, x) && `Pausa <b>${esc(T(d, x))}${T(d, y) ? '-' + esc(T(d, y)) : ''}</b>`);
-  const cw = [d.ferie && '<b>Ferie</b>', c && `Call <b>${esc(c)}</b>`, ...pz, w && `Wrap <b>${esc(w)}</b>`, permOre(d) && `Permesso <b>${esc(d.perm.t)}-${esc(d.perm.t2)}</b>`].filter(Boolean).join('<i></i>');
+  const cw = [d.ferie && '<b>Ferie</b>', c && `Call <b>${esc(c)}</b>`, ...pz, w && `Wrap <b>${esc(w)}</b>`, permOre(d) && `Permesso${d.perm.c104 ? ' 104' : ''} <b>${esc(d.perm.t)}-${esc(d.perm.t2)}</b>`].filter(Boolean).join('<i></i>');
   const line = g ? `<span class="tl2"><b>${esc(g[0])}</b><span class="ln"></span><b>${esc(g[1])}</b>${ol != null ? `<em>${fmtH(ol)}</em>` : ''}</span>`
     : (c || w || d.ferie ? '' : '<span class="no">Nessun orario</span>');
   const top = inLav ? (d.ruolo ? esc(d.ruolo) : '') : `${esc(d.produzione || 'Senza produzione')}${d.prodotto ? ` <small>· ${esc(d.prodotto)}</small>` : ''}`;
@@ -661,7 +666,7 @@ function timeBox(path, val, placeholder = 'Orario', tag = ''){
   </div>`;
 }
 function renderEdit(){
-  const d = cur;
+  const d = cur, az = isAz(d);
   $('#hdr').innerHTML = `<button class="ib" data-a="back" aria-label="Indietro">${ic('back')}</button>
     <h1>${esc(cap(fmtDate(d.data, {weekday:'short', day:'numeric', month:'long'})) || 'Giornata')}</h1>
     <button class="ib" data-a="more" aria-label="Altre azioni">${ic('dots')}</button>`;
@@ -693,7 +698,7 @@ function renderEdit(){
       <div style="flex:1;min-width:0"><b>${esc(d.produzione || 'Scegli il lavoro')}</b><span class="sub">${esc(d.prodotto || '')}${d.prodotto ? ' · ' : ''}${esc(lavRange(lavDays(d.lavoroId)))}</span></div>
       <span class="mini">Cambia</span>
     </button>
-    <div class="lbl">Location</div>
+    ${az ? '' : `<div class="lbl">Location</div>
     <div class="box loc">
       <div style="flex:1;min-width:0">
         <textarea data-f="loc.addr" rows="2" placeholder="Indirizzo del set">${esc(d.loc?.addr)}</textarea>
@@ -705,17 +710,9 @@ function renderEdit(){
       <button class="ib" data-a="gps" aria-label="Usa la mia posizione">${ic('target')}</button>
       <button class="ib" data-a="maps" aria-label="Apri in Google Maps">${ic('pin')}</button>
       <span class="ph">Posizione</span>
-    </div>
+    </div>`}
     <div class="lbl">Data</div>
     <div class="box">${ic('cal','ic')}<input type="date" data-f="data" value="${esc(d.data)}"></div>
-
-    <div class="lbl"><span>Ferie, permessi e festivo</span><span style="font-size:12px">solo app ed Excel</span></div>
-    <div class="flags">
-      <label><input type="checkbox" data-f="str.f" ${d.str?.f ? 'checked' : ''}> F · Festivo</label>
-      <label><input type="checkbox" data-f="ferie" ${d.ferie ? 'checked' : ''}> Ferie</label>
-    </div>
-    <div class="rowlbl"><span>Permesso / 104${permOre(d) ? ` · ${String(permOre(d)).replace('.', ',')} h` : ''}</span></div>
-    ${timeBox('perm.t', d.perm?.t || '', 'Permesso dalle', 'Dalle')}${timeBox('perm.t2', d.perm?.t2 || '', 'Permesso alle', 'Alle')}
 
     <div class="lbl">Orari</div>
     <details class="pick" ${ORARI.some(o => d.orari[o.k]?.on) ? '' : 'open'}>
@@ -724,7 +721,7 @@ function renderEdit(){
     </details>
     ${orariHtml}
 
-    <div class="lbl">Ruolo</div>
+    ${az ? '' : `<div class="lbl">Ruolo</div>
     <input class="line" data-f="ruolo" value="${esc(d.ruolo)}" list="dl-ruolo" autocomplete="off">
 
     <div class="lbl">Spese giornaliere</div>
@@ -732,11 +729,21 @@ function renderEdit(){
       <summary>${ic('plus')} Scegli le voci di spesa</summary>
       <div class="chips">${allSpese}</div>
     </details>
-    ${speseHtml}
+    ${speseHtml}`}
 
     <div class="lbl">Note</div>
     <div class="box"><textarea data-f="note" rows="2" placeholder="Es. cambio location, straordinari, trasferta…" style="resize:vertical;padding:14px 0">${esc(d.note)}</textarea></div>
 
+    ${az ? `<div class="lbl"><span>Ferie e permessi</span><span style="font-size:12px">solo app ed Excel</span></div>
+    <div class="flags">
+      <label><input type="checkbox" data-f="ferie" ${d.ferie ? 'checked' : ''}> Ferie</label>
+      <label><input type="checkbox" data-f="str.f" ${d.str?.f ? 'checked' : ''}> F · Festivo</label>
+    </div>
+    <div class="rowlbl"><span>Permesso${permOre(d) ? ` · ${String(permOre(d)).replace('.', ',')} h` : ''}</span></div>
+    ${timeBox('perm.t', d.perm?.t || '', 'Permesso dalle', 'Dalle')}${timeBox('perm.t2', d.perm?.t2 || '', 'Permesso alle', 'Alle')}
+    <div class="flags" style="margin-top:8px"><label><input type="checkbox" data-f="perm.c104" ${d.perm?.c104 ? 'checked' : ''}> Permesso 104</label></div>`
+    : `<div class="lbl"><span>Giorno festivo</span><span style="font-size:12px">solo app ed Excel</span></div>
+    <div class="flags"><label><input type="checkbox" data-f="str.f" ${d.str?.f ? 'checked' : ''}> F · Festivo</label></div>`}
     <div id="strbox" style="margin-top:8px"></div>
 
     <div class="calc" id="calc"></div>
@@ -754,7 +761,9 @@ function renderEdit(){
 function refreshCalc(){
   if (!cur) return;
   const ol = oreLavorate(cur), gt = giornataTot(cur), p = pause(cur);
-  $('#calc').innerHTML = `
+  $('#calc').innerHTML = isAz(cur) ? `
+    <div class="stat"><b>${fmtH(ol)}</b><span>Durata lavoro</span></div>
+    <div class="stat"><b>${p ? fmtH(p) : '—'}</b><span>Pause</span></div>` : `
     <div class="stat"><b>${fmtH(ol)}</b><span>Door to door</span></div>
     <div class="stat"><b>${p ? fmtH(p) : '—'}</b><span>Pause</span></div>
     <div class="stat"><b>${fmtH(gt)}</b><span>Hotel → hotel</span></div>
@@ -917,7 +926,7 @@ function cleanDay(d){
     id: d.id, data: RX_YMD.test(d.data) && !isNaN(new Date(d.data + 'T12:00')) ? d.data : today(),
     lavoroId: RX_ID.test(d.lavoroId) ? d.lavoroId : '', produzione: cStr(d.produzione, 200), prodotto: cStr(d.prodotto, 200), ruolo: cStr(d.ruolo, 200),
     loc: {addr: cStr(loc.addr, 500), lat: cNum(loc.lat, 90), lng: cNum(loc.lng, 180)},
-    orari: {}, custom: [], ordine: [], spese: {}, str: {f: cObj(d.str).f === true}, perm: {t: cHM(cObj(d.perm).t), t2: cHM(cObj(d.perm).t2)}, ferie: d.ferie === true, note: cStr(d.note, 5000), updated: cNum(d.updated, 1e15) || Date.now(),
+    orari: {}, custom: [], ordine: [], spese: {}, str: {f: cObj(d.str).f === true}, perm: {t: cHM(cObj(d.perm).t), t2: cHM(cObj(d.perm).t2), ...(cObj(d.perm).c104 === true ? {c104: true} : {})}, ferie: d.ferie === true, note: cStr(d.note, 5000), updated: cNum(d.updated, 1e15) || Date.now(),
   };
   if (n.loc.lat == null || n.loc.lng == null) n.loc.lat = n.loc.lng = null;
   ORARI.forEach(o => {
@@ -1049,7 +1058,7 @@ function lavAzienda(){
 function pickLavoro(cb, currentId, title, excludeId){
   const list = S.lavori.filter(l => !l.archiviato && l.id !== excludeId && !l.azienda).sort(lavSort);
   const bg = sheet(`<h3>${esc(title)}</h3>
-    ${excludeId === 'azienda' ? '' : `<button class="it az ${currentId === 'azienda' ? 'cur' : ''}" data-az="1">${ic('home')}<div>In azienda<small>giornata senza produzione né prodotto</small></div></button>`}
+    ${excludeId === 'azienda' ? '' : `<button class="it az ${currentId === 'azienda' ? 'cur' : ''}" data-az="1">${ic('home')}<div>Azienda</div></button>`}
     <div class="scroll">${list.map(l => { const ds = lavDays(l.id); return `<button class="it ${l.id === currentId ? 'cur' : ''}" data-lid="${esc(l.id)}">${ic('film')}<div>${esc(lavName(l))}<small>${ds.length} ${ds.length === 1 ? 'giornata' : 'giornate'} · ${esc(lavRange(ds))}</small></div></button>`; }).join('')
       || '<p class="hint" style="padding:0 8px">Nessun lavoro: creane uno qui sotto.</p>'}</div>
     <h3>Nuovo lavoro</h3>
