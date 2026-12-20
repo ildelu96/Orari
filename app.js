@@ -950,6 +950,7 @@ document.addEventListener('click', async e => {
     case 'csvall': shareFile('orari-tutti.csv', csv([...S.days].sort((x, y) => x.data.localeCompare(y.data))), 'text/csv'); break;
     case 'backup': download(`wrap-time-backup-${today()}.json`, JSON.stringify({app:'orari-set', v:3, lavori:S.lavori, days:S.days, deleted:S.deleted, settings:S.settings}, null, 1), 'application/json'); break;
     case 'restore': $('#restoreFile').click(); break;
+    case 'impold': $('#impFile').click(); break;
     case 'strtar': case 'strbon': {
       if (a === 'strtar') S.settings.strTariffa = b.dataset.v;
       else S.settings.strBonus = String(Math.max(0, Math.round(num(S.settings.strBonus) / 5) * 5 + (+b.dataset.d)));
@@ -967,6 +968,74 @@ document.addEventListener('change', e => {
   vuote.forEach(z => { z.ruolo = cur.ruolo; z.updated = Date.now(); }); save();
   toast(`Ruolo copiato in ${vuote.length} ${vuote.length === 1 ? 'altra giornata' : 'altre giornate'}`);
 });
+/* ===== IMPORTAZIONE TEMPORANEA dalla vecchia app (file LAVORI.xlsx) — da togliere dopo l'uso =====
+   Legge il file sul dispositivo (niente rete), crea le giornate e salta i doppioni:
+   stessa giornata già importata, oppure stessa data con la stessa produzione o con gli stessi call e wrap. */
+async function unzipXlsx(buf){
+  const v = new DataView(buf), u8 = new Uint8Array(buf), out = {};
+  let e = -1; for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 70000); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('zip');
+  let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
+  for (let k = 0; k < n; k++) {
+    if (v.getUint32(p, true) !== 0x02014b50) throw new Error('zip');
+    const meth = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (!/^xl\/(sharedStrings\.xml|worksheets\/sheet1\.xml)$/.test(name)) continue;
+    const d0 = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true), data = u8.subarray(d0, d0 + csize);
+    if (csize > 30e6) throw new Error('zip');
+    out[name] = meth === 0 ? new TextDecoder().decode(data) : meth === 8 ? await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text() : '';
+  }
+  return out;
+}
+async function leggiVecchiaApp(file){
+  const z = await unzipXlsx(await file.arrayBuffer()), P = new DOMParser();
+  const ss = z['xl/sharedStrings.xml'] ? [...P.parseFromString(z['xl/sharedStrings.xml'], 'application/xml').getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const sh = P.parseFromString(z['xl/worksheets/sheet1.xml'] || '', 'application/xml');
+  const col = r => [...r.replace(/\d+$/, '')].reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  const rows = [...sh.getElementsByTagName('row')].map(r => { const a = []; [...r.getElementsByTagName('c')].forEach(c => {
+    const t = c.getAttribute('t'), vv = c.getElementsByTagName('v')[0]?.textContent ?? '', is = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
+    a[col(c.getAttribute('r') || 'A1')] = t === 's' ? (ss[+vv] ?? '') : t === 'inlineStr' ? is : t === 'str' || t === 'b' || t === 'e' ? vv : (vv === '' ? '' : +vv); }); return a; });
+  const H = (rows.shift() || []).map(h => String(h ?? '').trim().toUpperCase()), ix = k => H.indexOf(k);
+  if (ix('PRODUZIONE') < 0 || ix('DATA') < 0) throw new Error('formato');
+  const s1 = x => String(x ?? '').trim();
+  const ymd = x => { if (typeof x === 'number' && x > 20000 && x < 80000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(x) * 864e5); return d.toISOString().slice(0, 10); }
+    const m = s1(x).match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : RX_YMD.test(s1(x)) ? s1(x) : ''; };
+  const hm = x => { if (typeof x === 'number' && x >= 0) { const m = Math.round((x % 1) * 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
+    const m = s1(x).match(/^(\d{1,2})[:.](\d{2})/); return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : ''; };
+  const MAP = {'PARTENZA MOVIE PEOPLE':'partenza_mp', 'CALL TIME':'call', 'PAUSA 1':'pausa1', 'FINE PAUSA 1':'fine_pausa1', 'PAUSA 2':'pausa2', 'FINE PAUSA 2':'fine_pausa2', 'WRAP TIME':'wrap', 'ARRIVO MOVIE PEOPLE':'arrivo_mp'};
+  const hash = t => { let h = 2166136261; for (const c of t) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; } return h.toString(36); };
+  return rows.map(r => {
+    const data = ymd(r[ix('DATA')]); if (!RX_YMD.test(data)) return null;
+    const orari = {}; Object.entries(MAP).forEach(([h, k]) => { const t = ix(h) >= 0 ? hm(r[ix(h)]) : ''; if (t) orari[k] = {on: true, t}; });
+    const loc = s1(r[ix('LOCATION')]), ll = loc.match(/^(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/);
+    const pr = s1(r[ix('PRODUZIONE')]), pd = s1(r[ix('PRODOTTO')]), ru = s1(r[ix('RUOLO')]), oid = s1(r[ix('__ID')]);
+    return {id: 'v' + hash(oid || [data, pr, pd, orari.call?.t].join('|')), data, produzione: pr, prodotto: pd, ruolo: ru, orari,
+      loc: ll ? {addr: '', lat: +ll[1], lng: +ll[2]} : {addr: loc, lat: null, lng: null}};
+  }).filter(Boolean);
+}
+async function importaVecchiaApp(file){
+  let righe; try { if (file.size > 20e6) throw 0; righe = await leggiVecchiaApp(file); } catch(e) { toast('File non riconosciuto: serve il file LAVORI.xlsx della vecchia app', 5000); return; }
+  const norm2 = t => String(t || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const doppio = (x, lista) => lista.some(d => d.id === x.id || (d.data === x.data && (norm2(d.produzione) === norm2(x.produzione) || (T(d, 'call') && T(d, 'call') === x.orari.call?.t && T(d, 'wrap') === x.orari.wrap?.t))));
+  const nuove = [];
+  righe.forEach(x => { if (!S.deleted[x.id] && !doppio(x, S.days) && !doppio(x, nuove.map(n => ({...n, orari: n.orari})))) nuove.push(x); });
+  const salt = righe.length - nuove.length;
+  const bg = sheet(`<h3>Importa dalla vecchia app</h3>
+    <p style="padding:0 8px">Trovate <b>${righe.length}</b> giornate: <b>${nuove.length}</b> nuove${salt ? `, <b>${salt}</b> già presenti (saltate)` : ''}.</p>
+    <div class="row"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" id="impok" ${nuove.length ? '' : 'disabled'}>${ic('check')} Importa ${nuove.length}</button></div>`);
+  $('#impok', bg).onclick = () => {
+    const now = Date.now(), creati = new Set();
+    nuove.forEach(x => {
+      let l = S.lavori.find(l => !l.azienda && norm2(l.produzione) === norm2(x.produzione) && norm2(l.prodotto) === norm2(x.prodotto));
+      if (!l) { l = newLavoro(x.produzione || 'Senza nome', x.prodotto); creati.add(l.id); }
+      const d = cleanDay({...x, lavoroId: l.id, produzione: l.produzione, prodotto: l.prodotto, custom: [], spese: {}, note: '', updated: now});
+      if (d) S.days.push(d);
+    });
+    saveNow(); bg.remove(); toast(`Importate ${nuove.length} giornate${creati.size ? ` in ${creati.size} lavori nuovi` : ''}`, 4000); renderSettings();
+  };
+}
+document.addEventListener('change', e => { if (e.target.id !== 'impFile') return; const f = e.target.files[0]; e.target.value = ''; if (f) importaVecchiaApp(f); });
+
 document.addEventListener('change', async e => {
   if (e.target.id !== 'restoreFile') return;
   const f = e.target.files[0]; if (!f) return;
@@ -1462,6 +1531,8 @@ ${cloudCard()}
         <button class="btn sm" data-a="restore">${ic('up')} Ripristina</button>
       </div>
       <input type="file" id="restoreFile" accept="application/json,.json" hidden>
+      <button class="btn sm ghost" data-a="impold" style="margin-top:10px;width:100%">${ic('up')} Importa dalla vecchia app (.xlsx)</button>
+      <input type="file" id="impFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
       <p style="color:var(--muted)">Senza cloud i dati sono salvati solo nel browser di questo dispositivo: collega Google Drive (qui sopra) o fai un backup per non perderli.</p>
     </div>`;
 }
