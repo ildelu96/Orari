@@ -651,7 +651,9 @@ function renderList(){
 function lavCard(l, k = 0){
   const days = lavDays(l.id), t = totali(days);
   const st = [`${t.giorni} ${t.giorni === 1 ? 'giornata' : 'giornate'}`];
-  if (t.ore) st.push(fmtH(t.ore));
+  // nella lista: straordinari per i lavori esterni, permessi per l'azienda (niente ore lavorate)
+  if (l.azienda) { const p = days.reduce((a, z) => a + (span(z.perm?.t, z.perm?.t2) || 0), 0); if (p) st.push(`${fmtH(p)} permessi`); }
+  else { const o = straordTot(days, false).ore; if (o) st.push(`${fmtD(o)} straordinari`); }
   return `<button class="card lc ${l.archiviato ? 'arch' : ''}" data-a="openl" data-id="${esc(l.id)}" style="--i:${k}">
     <span class="av">${l.azienda ? ic('home') : ic('clap')}</span>
     <span class="lm">
