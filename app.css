@@ -318,3 +318,8 @@ details.mgrp[open]>summary{margin-bottom:10px}
 .sumcard.multi b.due{font-size:13px}
 .sumcard.multi b small{font-size:10px;color:var(--muted);font-weight:600}
 .sumcard.multi span{font-size:9.5px;letter-spacing:.1px;margin-top:3px}
+/* tendina mese/anno dei lavori */
+.box.msel{margin:14px 0 12px;position:relative}
+.box.msel select{flex:1;appearance:none;-webkit-appearance:none;background:none;border:0;color:#fff;font-size:17px;font-weight:600;padding:14px 0;outline:none;min-width:0}
+.box.msel select option,.box.msel select optgroup{background:#111;color:#fff}
+.box.msel svg:last-child{pointer-events:none}
