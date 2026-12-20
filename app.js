@@ -493,6 +493,23 @@ function excelMese(ym){
   const files = Object.entries({...TPL_MESE, 'xl/worksheets/sheet1.xml': x});
   return makeXlsx.zip(files);
 }
+// Prima di esportare: nome e cognome (scritti nel foglio e nel nome del file)
+function excelSheet(ym){
+  const mese = cap(monthLabel(ym));
+  const bg = sheet(`<h3>Excel · ${esc(mese)}</h3>
+    <div class="fld"><label>Nome e cognome</label><input class="line" id="xn" value="${esc(S.settings.nome || '')}" placeholder="Nome e cognome" autocomplete="name" maxlength="80"></div>
+    <p class="hint" style="padding:0 8px" id="xf"></p>
+    <div class="row"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" id="xg">${ic('dl')} Esporta Excel</button></div>`);
+  const inp = $('#xn', bg), fn = () => `${inp.value.trim().replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()} ${mese}.xlsx`.trim();
+  const upd = () => { $('#xf', bg).textContent = 'File: ' + fn(); }; upd(); inp.oninput = upd;
+  setTimeout(() => { inp.focus(); inp.select(); }, 50);
+  const go = () => {
+    const nome = inp.value.trim(); if (!nome) { toast('Scrivi nome e cognome'); inp.focus(); return; }
+    if (nome !== S.settings.nome) { S.settings.nome = nome; S.settings.updated = Date.now(); saveNow(); }
+    bg.remove(); shareBlob(fn(), excelMese(ym));
+  };
+  $('#xg', bg).onclick = go; inp.onkeydown = e => e.key === 'Enter' && go();
+}
 async function shareBlob(name, blob){
   try { const f = new File([blob], name, {type: blob.type}); if (navigator.canShare?.({files: [f]})) { await navigator.share({files: [f], title: name}); return; } }
   catch(e) { if (e.name === 'AbortError') return; }
@@ -802,7 +819,7 @@ document.addEventListener('click', async e => {
     }
     case 'allmonths': S.month = S.month === 'all' ? today().slice(0,7) : 'all'; save(); renderList(); break;
     case 'sharemonth': exportSheet(monthDays().reverse(), S.month === 'all' ? 'Tutte le giornate' : cap(monthLabel(S.month)), S.month === 'all' ? 'tutte' : S.month); break;
-    case 'xlsmonth': if (S.month !== 'all') shareBlob(`wrap-time-${S.month}.xlsx`, excelMese(S.month)); break;
+    case 'xlsmonth': if (S.month !== 'all') excelSheet(S.month); break;
     case 'csvmonth': shareFile(`orari-${S.month === 'all' ? 'tutti' : S.month}.csv`, csv(monthDays().reverse()), 'text/csv'); break;
 
     // editor
