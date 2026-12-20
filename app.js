@@ -157,11 +157,13 @@ function newLavoro(produzione, prodotto){
   S.lavori.push(l); return l;
 }
 const isAz = d => d && (d.lavoroId === 'azienda' || getLav(d.lavoroId)?.azienda === true);
-function applyLav(d, l){ if (l.azienda) { d.spese = {}; d.loc = {}; } d.lavoroId = l.id; d.produzione = l.produzione; d.prodotto = l.prodotto; d.updated = Date.now(); }
+function applyLav(d, l){ d.lavoroId = l.id; d.produzione = l.produzione; d.prodotto = l.prodotto; d.updated = Date.now(); }
 const tomb = id => { S.deleted[id] = Date.now(); };
 function migrate(){ // giornate create prima dei lavori: raggruppate per nome una sola volta
   S.days.forEach(d => {
-    if (d.lavoroId && getLav(d.lavoroId)) return;
+    const g = d.lavoroId && getLav(d.lavoroId);
+    if (g) { if (d.produzione !== g.produzione || d.prodotto !== g.prodotto) { d.produzione = g.produzione; d.prodotto = g.prodotto; } return; } // nome sempre quello del lavoro
+    if (d.lavoroId === 'azienda') { lavAzienda(); return; }
     let l = S.lavori.find(x => x._mig && x.produzione === (d.produzione || '') && x.prodotto === (d.prodotto || ''));
     if (!l) { l = newLavoro(d.produzione || '', d.prodotto || ''); l._mig = true; }
     applyLav(d, l);
@@ -208,7 +210,7 @@ function giornataTot(d){
   return span(a, b);
 }
 const pause = d => (span(T(d,'pausa1'), T(d,'fine_pausa1')) || 0) + (span(T(d,'pausa2'), T(d,'fine_pausa2')) || 0);
-const speseTot = d => SPESE.reduce((s, o) => { const x = d.spese[o.k]; return s + (x?.on && !x.fornito ? num(x.v) : 0); }, 0);
+const speseTot = d => isAz(d) ? 0 : SPESE.reduce((s, o) => { const x = d.spese[o.k]; return s + (x?.on && !x.fornito ? num(x.v) : 0); }, 0);
 // Ordine degli orari della giornata: d.ordine contiene 'o:<voce>' e 'c:<id personalizzata>'.
 // Una voce appena attivata va al suo posto naturale; l'utente può poi spostarla.
 function ordine(d){
@@ -347,7 +349,7 @@ function corpoGiornata(d, conTotale){ // righe di orari, ore e spese di una gior
     L.push('Orari');
     o.forEach(x => L.push(`${x.l}: ${x.via ? `partenza ${x.t || '-'}, arrivo ${x.t2 || '-'}` : (x.t || '-')}${x.info ? ` (${x.info})` : ''}`));
   }
-  const sp = SPESE.filter(s => d.spese[s.k]?.on && (d.spese[s.k].v || d.spese[s.k].fornito));
+  const sp = isAz(d) ? [] : SPESE.filter(s => d.spese[s.k]?.on && (d.spese[s.k].v || d.spese[s.k].fornito));
   if (sp.length) {
     L.push('', 'Spese');
     sp.forEach(s => { const x = d.spese[s.k]; L.push(`${s.l}: ${x.fornito ? `fornit${['cena', 'colazione'].includes(s.k) ? 'a' : 'o'} dalla produzione` : eur(x.v)}${x.nota ? ` (${x.nota})` : ''}`); });
@@ -382,7 +384,7 @@ function totali(days){
   const t = {giorni: days.length, ore: 0, spese: 0, voci: {}};
   days.forEach(d => {
     t.ore += oreLavorate(d) || 0; t.spese += speseTot(d);
-    SPESE.forEach(s => {
+    if (!isAz(d)) SPESE.forEach(s => {
       const x = d.spese[s.k]; if (!x?.on) return;
       const v = t.voci[s.k] ||= {n: 0, tot: 0, forniti: 0};
       if (x.fornito) v.forniti++;
@@ -444,9 +446,9 @@ function record(d){ // {colonna: valore} con i soli campi compilati
     if (o.info) put(o.l + ' (dettagli)', x.info);
   });
   put('Altri orari', d.custom.filter(c => !az.has('c:' + c.id) && (c.t || c.t2 || c.info)).map(c => `${c.l} ${c.t || ''}${c.via && c.t2 ? '-' + c.t2 : ''}${c.info ? ' ' + c.info : ''}`.trim()).join(' | '));
-  SPESE.forEach(s => { const x = d.spese[s.k]; if (!x?.on) return; if (x.fornito) put(s.l + ' €', 'fornito'); else if (x.v !== '' && x.v != null) put(s.l + ' €', Math.round(num(x.v) * 100) / 100); });
-  if (SPESE.some(s => d.spese[s.k]?.on && !d.spese[s.k].fornito && d.spese[s.k].v !== '' && d.spese[s.k].v != null)) put('Totale spese €', Math.round(speseTot(d) * 100) / 100);
-  put('Note spese', SPESE.filter(s => d.spese[s.k]?.on && d.spese[s.k].nota).map(s => `${s.l}: ${d.spese[s.k].nota}`).join(' | '));
+  if (!isAz(d)) SPESE.forEach(s => { const x = d.spese[s.k]; if (!x?.on) return; if (x.fornito) put(s.l + ' €', 'fornito'); else if (x.v !== '' && x.v != null) put(s.l + ' €', Math.round(num(x.v) * 100) / 100); });
+  if (!isAz(d) && SPESE.some(s => d.spese[s.k]?.on && !d.spese[s.k].fornito && d.spese[s.k].v !== '' && d.spese[s.k].v != null)) put('Totale spese €', Math.round(speseTot(d) * 100) / 100);
+  if (!isAz(d)) put('Note spese', SPESE.filter(s => d.spese[s.k]?.on && d.spese[s.k].nota).map(s => `${s.l}: ${d.spese[s.k].nota}`).join(' | '));
   put('Note', d.note);
   return r;
 }
@@ -478,7 +480,7 @@ function gcalUrl(d){
     const endDay = toMin(end) < toMin(first) ? addDays(d.data, 1).replace(/-/g, '') : ymd;
     dates = `${ymd}T${first.replace(':', '')}00/${endDay}T${end.replace(':', '')}00`;
   } else dates = `${ymd}/${addDays(d.data, 1).replace(/-/g, '')}`;
-  const p = new URLSearchParams({action:'TEMPLATE', text:[d.produzione, d.prodotto].filter(Boolean).join(' - ') || 'Set', dates, details: messaggio(d), location: d.loc?.addr || (d.loc?.lat ? `${d.loc.lat},${d.loc.lng}` : '')});
+  const p = new URLSearchParams({action:'TEMPLATE', text:[d.produzione, d.prodotto].filter(Boolean).join(' - ') || 'Set', dates, details: messaggio(d), location: isAz(d) ? '' : d.loc?.addr || (d.loc?.lat ? `${d.loc.lat},${d.loc.lng}` : '')});
   return 'https://calendar.google.com/calendar/render?' + p.toString();
 }
 
@@ -838,7 +840,12 @@ document.addEventListener('input', e => {
   touch();
   if (t.type === 'checkbox') { renderEditKeep(); return; }
   if (t.type === 'time') timeBtn(t);
-  if (t.type === 'time' && /^orari\.(entrata|uscita)_azienda\.t$/.test(f) && mettiAlPosto(cur, 'o:' + f.split('.')[1])) { renderEditKeep(); return; }
+  if (t.type === 'time' && /^orari\.(entrata|uscita)_azienda\.t$/.test(f)) {
+    const k = 'o:' + f.split('.')[1], d = cur;
+    const fai = () => { if (cur === d && mettiAlPosto(d, k)) { save(); renderEditKeep(); } };
+    if (matchMedia('(pointer: coarse)').matches) { if (mettiAlPosto(d, k)) { save(); renderEditKeep(); return; } }
+    else t.onblur = () => { t.onblur = null; setTimeout(fai, 200); }; // sul computer: quando hai finito di scrivere
+  }
   if (f === 'data') $('#hdr h1').textContent = cap(fmtDate(cur.data, {weekday:'short', day:'numeric', month:'long'}));
   refreshCalc();
 });
