@@ -120,6 +120,7 @@ const I = {
   now:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   dup:'<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a1 1 0 0 1 1-1h11M14.5 11.5v6M11.5 14.5h6"/>',
   up2:'<path d="m6 15 6-6 6 6"/>', down2:'<path d="m6 9 6 6 6-6"/>', sort:'<path d="M3 6h11M3 12h8M3 18h5M17 4v16M14 17l3 3 3-3"/>',
+  home:'<path d="M3 10.5 12 3l9 7.5M5 9v12h14V9M10 21v-6h4v6"/>',
   cloud:'<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10.5 3.8 3.8 0 0 1 18 18z"/>',
   left:'<path d="M15 18l-6-6 6-6"/>', right:'<path d="m9 18 6-6-6-6"/>',
 };
@@ -589,14 +590,13 @@ function lavCard(l, k = 0){
   if (t.ore) st.push(fmtH(t.ore));
   const ini = (l.produzione || '?').trim().charAt(0).toUpperCase();
   return `<button class="card lc ${l.archiviato ? 'arch' : ''}" data-a="openl" data-id="${esc(l.id)}" style="--i:${k}">
-    <span class="av">${esc(ini)}</span>
+    <span class="av">${l.azienda ? ic('home') : esc(ini)}</span>
     <span class="lm">
       <span class="p">${esc(l.produzione || 'Senza produzione')}</span>
       ${l.prodotto ? `<span class="q">${esc(l.prodotto)}</span>` : ''}
       <span class="r">${esc(lavRange(days))}${days.at(-1)?.ruolo ? ' · ' + esc(days.at(-1).ruolo) : ''}</span>
       <span class="st">${st.map(esc).join('<i></i>')}</span>
     </span>
-    ${t.spese ? `<span class="amt">${eur(t.spese)}<small>spese</small></span>` : ''}
   </button>`;
 }
 function lavSort(a, b){ const x = lavDays(a.id).at(-1)?.data || '', y = lavDays(b.id).at(-1)?.data || ''; return y.localeCompare(x) || b.created - a.created; }
@@ -646,7 +646,6 @@ function card(d, inLav, k = 0){
       ${cw ? `<span class="cw">${cw}</span>` : ''}
       ${d.loc?.addr ? `<span class="l">${ic('pin')}${esc(d.loc.addr)}</span>` : ''}
     </span>
-    ${sp ? `<span class="amt">${eur(sp)}</span>` : ''}
   </button>`;
 }
 
@@ -908,7 +907,7 @@ const cObj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 function cleanLav(l){
   if (!l || typeof l !== 'object' || !RX_ID.test(l.id)) return null;
   const created = cNum(l.created, 1e15) || Date.now();
-  return {id: l.id, produzione: cStr(l.produzione, 200), prodotto: cStr(l.prodotto, 200), created, updated: cNum(l.updated, 1e15) || created, archiviato: l.archiviato === true};
+  return {id: l.id, produzione: cStr(l.produzione, 200), prodotto: cStr(l.prodotto, 200), created, updated: cNum(l.updated, 1e15) || created, archiviato: l.archiviato === true, ...(l.azienda === true ? {azienda: true} : {})};
 }
 function cleanDay(d){
   if (!d || typeof d !== 'object' || !RX_ID.test(d.id)) return null;
@@ -1039,9 +1038,17 @@ function leaveEditor(){
   backTo(getLav(id) ? '#/l/' + id : '#/');
 }
 // Scelta del lavoro: elenco dei lavori esistenti + creazione di uno nuovo (mai uniti in automatico)
+// Giornate in azienda: un unico "lavoro" Azienda, senza produzione né prodotto (stesso id su tutti i dispositivi)
+function lavAzienda(){
+  let l = getLav('azienda');
+  if (!l) { l = {id: 'azienda', produzione: 'Azienda', prodotto: '', created: Date.now(), updated: Date.now(), archiviato: false, azienda: true}; S.lavori.push(l); }
+  else if (l.archiviato) { l.archiviato = false; l.updated = Date.now(); }
+  return l;
+}
 function pickLavoro(cb, currentId, title, excludeId){
-  const list = S.lavori.filter(l => !l.archiviato && l.id !== excludeId).sort(lavSort);
+  const list = S.lavori.filter(l => !l.archiviato && l.id !== excludeId && !l.azienda).sort(lavSort);
   const bg = sheet(`<h3>${esc(title)}</h3>
+    ${excludeId === 'azienda' ? '' : `<button class="it az ${currentId === 'azienda' ? 'cur' : ''}" data-az="1">${ic('home')}<div>In azienda<small>giornata senza produzione né prodotto</small></div></button>`}
     <div class="scroll">${list.map(l => { const ds = lavDays(l.id); return `<button class="it ${l.id === currentId ? 'cur' : ''}" data-lid="${esc(l.id)}">${ic('film')}<div>${esc(lavName(l))}<small>${ds.length} ${ds.length === 1 ? 'giornata' : 'giornate'} · ${esc(lavRange(ds))}</small></div></button>`; }).join('')
       || '<p class="hint" style="padding:0 8px">Nessun lavoro: creane uno qui sotto.</p>'}</div>
     <h3>Nuovo lavoro</h3>
@@ -1058,6 +1065,7 @@ function pickLavoro(cb, currentId, title, excludeId){
   };
   np.oninput = nq.oninput = check;
   bg.addEventListener('click', e => {
+    if (e.target.closest('[data-az]')) { const l = lavAzienda(); saveNow(); bg.remove(); cb(l); return; }
     const it = e.target.closest('[data-lid]');
     if (it) { bg.remove(); cb(getLav(it.dataset.lid)); }
   });

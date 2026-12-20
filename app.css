@@ -294,3 +294,5 @@ header.top::after{background:linear-gradient(90deg,transparent,#ffffff70,transpa
 .tl2 .ln::before,.tl2 .ln::after{background:#fff}
 .empty-st.hero svg{filter:drop-shadow(0 10px 30px #ffffff26)}
 .card{background:linear-gradient(180deg,#151515,#0e0e0e)}
+.lc .av svg{width:24px;height:24px;stroke-width:2.2}
+.sheet button.it.az{border:1px dashed #444;margin-bottom:6px}
