@@ -309,3 +309,5 @@ details.mgrp[open]>summary{margin-bottom:10px}
 .sheet .srch{margin:4px 0 8px}
 .sheet .srch input{flex:1;background:none;border:0;color:#fff;font-size:17px;outline:none;min-width:0}
 .sheet label.reopen{display:flex;align-items:center;gap:10px;padding:16px 8px 6px;color:#ddd;font-size:15px}
+.empty-st .cbtn{display:inline-flex;width:auto;margin:22px auto 0;padding:0 18px}
+.empty-st.hero .cbtn svg{width:18px;height:18px;margin:0;filter:none;color:var(--acc)}

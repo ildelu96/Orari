@@ -647,7 +647,7 @@ function lavSort(a, b){ const x = lavDays(a.id).at(-1)?.data || '', y = lavDays(
 function lavoriList(){
   const att = S.lavori.filter(lavAttivo).sort(lavSort), arch = S.lavori.filter(l => l.archiviato).sort(lavSort);
   const vecchi = perMese(S.lavori.filter(l => !l.archiviato && !lavAttivo(l)));
-  if (!S.lavori.length) return `<div class="empty-st hero">${CIAK}<h2>Pronti a girare</h2><div>Nessun lavoro ancora.<br>Tocca <b>+</b> per creare la prima giornata:<br>ti chiederò produzione e prodotto.</div></div>`;
+  if (!S.lavori.length) return `<div class="empty-st hero">${CIAK}<h2>Pronti a girare</h2><div>Nessun lavoro ancora.<br>Tocca <b>+</b> per creare la prima giornata:<br>ti chiederò produzione e prodotto.</div>${cloudOn() ? '' : `<button class="btn sm ghost cbtn" data-a="cloudon">${ic('cloud')} Salva su Google Drive</button>`}</div>`;
   return `<div style="height:14px"></div>${att.map((l, k) => lavCard(l, k)).join('') || `<p class="hint">Nessun lavoro in ${esc(monthLabel(meseOra()))}. Tocca <b>+</b> per iniziare.</p>`}
     ${vecchi.length ? `<div class="lbl" style="margin-top:18px">Mesi passati</div>${vecchi.map(([ym, ls]) => `<details class="pick mgrp"><summary>${ic('folder')}<span>${esc(cap(monthLabel(ym)))}</span><small>${ls.length} ${ls.length === 1 ? 'lavoro' : 'lavori'}</small></summary>${ls.map((l, k) => lavCard(l, k)).join('')}</details>`).join('')}` : ''}
     ${arch.length ? `<details class="pick" style="margin-top:14px"><summary>Archiviati (${arch.length})</summary>${arch.map((l, k) => lavCard(l, k)).join('')}</details>` : ''}`;
@@ -1248,6 +1248,9 @@ function ask(title, ph, cb){
    Più dispositivi: le giornate si uniscono, per ognuna vince la modifica più recente;
    le eliminazioni sono ricordate così non ricompaiono. */
 const RX_CLIENT = /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
+// ID client OAuth dell'app Wrap Time (pubblico, non è un segreto): chi usa l'app collega solo il proprio account Google.
+const DEF_CLIENT = '134136608230-3q60flbcl27eo7q754qr26tjngp4t861.apps.googleusercontent.com';
+const clientId = () => RX_CLIENT.test(S.settings.driveId || '') ? S.settings.driveId : DEF_CLIENT;
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILE = 'orari-set.json';
 const CK = 'orari-set-cloud', TK = 'orari-set-token', OK_STATE = 'orari-set-oauth';
@@ -1255,7 +1258,7 @@ const SYNC_SET = ['nome', 'strTariffa', 'strBonus', 'strSoglia', 'strNotte', 'de
 // stato del cloud su questo dispositivo (fuori dai dati e dal backup)
 function cloudSt(){ let c = {}; try { c = JSON.parse(localStorage.getItem(CK)) || {}; } catch(e) {} return c; }
 function cloudSet(o){ localStorage.setItem(CK, JSON.stringify(Object.assign(cloudSt(), o))); }
-const cloudOn = () => !!(cloudSt().on && RX_CLIENT.test(S.settings.driveId || ''));
+const cloudOn = () => !!cloudSt().on;
 function token(){ try { const t = JSON.parse(localStorage.getItem(TK)); return t && t.exp > Date.now() + 60000 ? t.t : null; } catch(e) { return null; } }
 function hashStr(str){ let h = 5381; for (let i = 0; i < str.length; i++) h = (h * 33 ^ str.charCodeAt(i)) >>> 0; return h.toString(36) + str.length; }
 function cloudDoc(){ return {app:'orari-set', v:3, days:S.days, lavori:S.lavori, deleted:S.deleted, settings:Object.fromEntries(SYNC_SET.map(k => [k, S.settings[k]]))}; }
@@ -1288,20 +1291,19 @@ function cloudTap(){
 }
 // Accesso a Google: la pagina va su Google e torna (oauth.html). Con "silenzioso" non chiede nulla se hai già dato il permesso.
 function cloudLogin(silent, back){
-  if (!RX_CLIENT.test(S.settings.driveId || '')) { toast('Inserisci prima l\'ID client (Impostazioni → Cloud)'); go('#/impostazioni'); return; }
   if (navigator.onLine === false) { toast('Sei offline: il cloud si aggiornerà quando torna la rete'); return; }
   saveNow();
   const st = nuovaChiave();
   localStorage.setItem(OK_STATE, JSON.stringify({s: st, back: back ?? location.hash, silent: !!silent, t: Date.now()}));
-  const p = new URLSearchParams({client_id: S.settings.driveId, redirect_uri: new URL('oauth.html', location.href).href,
+  const p = new URLSearchParams({client_id: clientId(), redirect_uri: new URL('oauth.html', location.href).href,
     response_type: 'token', scope: DRIVE_SCOPE, state: st, include_granted_scopes: 'true'});
   if (silent) p.set('prompt', 'none');
   location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + p;
 }
 function cloudConnect(){
-  const id = ($('#driveid')?.value || S.settings.driveId || '').trim();
-  if (!RX_CLIENT.test(id)) { toast('ID client non valido: deve finire con .apps.googleusercontent.com', 5000); return; }
-  S.settings.driveId = id; cloudSet({on: true, silentFail: false}); saveNow(); cloudLogin(false, '#/impostazioni');
+  const id = ($('#driveid')?.value || '').trim();
+  if (id && !RX_CLIENT.test(id)) { toast('ID client non valido: deve finire con .apps.googleusercontent.com', 5000); return; }
+  S.settings.driveId = id === DEF_CLIENT ? '' : id; cloudSet({on: true, silentFail: false}); saveNow(); cloudLogin(false, '#/impostazioni');
 }
 function cloudOff(){ clearTimeout(cloudT); localStorage.removeItem(TK); localStorage.removeItem(CK); toast('Google Drive scollegato'); route(); }
 // all'avvio: risultato dell'accesso, poi sincronizzazione (o accesso veloce automatico)
@@ -1402,15 +1404,12 @@ function cloudCard(){
       ${on ? `<p id="cloudstato">${esc(cloudStato())}</p>
       <p style="color:var(--muted)">Ogni modifica viene salvata da sola sul tuo Google Drive, in un file privato che vede solo questa app. Sull'altro telefono o sul computer apri l'app, collega lo stesso account e ritrovi tutto.</p>
       <div class="acts"><button class="btn sm" data-a="cloudsync">${ic('cloud')} Sincronizza ora</button><button class="btn sm ghost" data-a="cloudoff">Scollega</button></div>`
-      : `<p>Salva tutti i dati (lavori, giornate, spese, impostazioni) sul tuo Google Drive, in automatico. Si configura una volta sola, meglio dal computer:</p>
-      <ol>
-        <li>Apri <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> e crea un progetto (nome: "Wrap Time").</li>
-        <li>Cerca <b>Google Drive API</b> in alto e premi <b>Abilita</b>.</li>
-        <li>Menu <b>API e servizi → Schermata consenso OAuth</b> (o "Google Auth Platform"): tipo <b>Esterno</b>, nome app "Wrap Time", la tua email; salva. Poi in <b>Pubblico</b> premi <b>Pubblica app</b> (così l'accesso non scade dopo 7 giorni).</li>
-        <li><b>Credenziali → Crea credenziali → ID client OAuth</b> → tipo <b>Applicazione web</b>.<br>Origini JavaScript autorizzate: <code>${esc(origin)}</code><br>URI di reindirizzamento autorizzati: <code>${esc(redirect)}</code></li>
-        <li>Copia l'<b>ID client</b> (finisce con <code>.apps.googleusercontent.com</code>), incollalo qui sotto e premi <b>Collega Google Drive</b>. Se compare "Google non ha verificato questa app": <b>Avanzate → Vai a Wrap Time</b>. È la tua app.</li>
-      </ol>
-      <div class="box"><input id="driveid" value="${esc(id)}" placeholder="123456-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></div>
+      : `<p>Salva tutti i dati (lavori, giornate, spese, impostazioni) sul tuo Google Drive, in automatico. Premi il tasto, scegli il tuo account Google e consenti l'accesso: i dati vanno in una cartella privata del tuo Drive che vede solo Wrap Time.</p>
+      <p style="color:var(--muted)">Se compare "Google non ha verificato questa app": tocca <b>Avanzate → Vai a Wrap Time</b>.</p>
+      <details class="pick"><summary>Avanzate: usa un tuo progetto Google</summary>
+        <p style="color:var(--muted)">Non serve. Solo se vuoi usare un tuo ID client OAuth (origine <code>${esc(origin)}</code>, reindirizzamento <code>${esc(redirect)}</code>):</p>
+        <div class="box"><input id="driveid" value="${esc(id === DEF_CLIENT ? '' : id)}" placeholder="vuoto = ID di Wrap Time" autocomplete="off" spellcheck="false"></div>
+      </details>
       <div class="acts" style="margin-top:12px"><button class="btn sm pri" data-a="cloudon">${ic('cloud')} Collega Google Drive</button></div>`}
     </div>`;
 }
