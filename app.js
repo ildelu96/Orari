@@ -660,7 +660,7 @@ function lavoriList(){
   const sel = /^\d{4}(-\d{2})?$/.test(lavYm) && anni.has(lavYm.slice(0, 4)) ? lavYm : ora;
   const opts = [...anni].sort().reverse().map(y => {
     const ms = Array.from({length: 12}, (_, i) => `${y}-${String(12 - i).padStart(2, '0')}`).filter(m => m <= ora || nel(m).length);
-    return `<optgroup label="${esc(y)}"><option value="${esc(y)}" ${sel === y ? 'selected' : ''}>Tutto il ${esc(y)} (${nel(y).length})</option>${ms.map(m => { const n = nel(m).length; return `<option value="${esc(m)}" ${sel === m ? 'selected' : ''}>${esc(cap(monthLabel(m)))}${n ? ` (${n})` : ''}</option>`; }).join('')}</optgroup>`;
+    return `<optgroup label="${esc(y)}"><option value="${esc(y)}" ${sel === y ? 'selected' : ''}>Tutto il ${esc(y)}</option>${ms.map(m => `<option value="${esc(m)}" ${sel === m ? 'selected' : ''}>${esc(cap(monthLabel(m)))}</option>`).join('')}</optgroup>`;
   }).join('');
   const list = nel(sel).sort(lavSort);
   return `<div class="box msel">${ic('cal', 'ic')}<select id="lavsel" aria-label="Mese">${opts}</select>${ic('down2', 'ic')}</div>
