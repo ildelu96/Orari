@@ -612,7 +612,7 @@ function renderList(){
   const ferieTxt = [ferieG ? `${ferieG} gg` : '', ferieM ? fmtH(ferieM) : ''].filter(Boolean).join(' + ');
   const pf = [perm ? `<small>P</small> ${esc(fmtH(perm))}` : '', ferieTxt ? `<small>F</small> ${esc(ferieTxt)}` : ''].filter(Boolean);
   const tiles = [[esc(days.length - ferieG), 'Giornate'], [esc(fmtD(stT.totOre)), 'Straordinari'], [pf.length ? pf.join('<br>') : '0', 'Perm. e ferie', pf.length > 1],
-    ...(stT.extra ? [[esc(fmtD(stT.extra)), 'Punti MP']] : [])];
+    ...(stT.extra ? [[esc(eur(stT.euroExtra)), 'Punti MP']] : [])];
   const label = S.month === 'all' ? 'tutte le giornate' : monthLabel(S.month);
   $('#app').innerHTML = tabs + `
     <div class="month">
