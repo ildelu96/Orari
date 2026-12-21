@@ -556,18 +556,18 @@ function excelMese(ym){
 function excelSheet(ym){
   const mese = cap(monthLabel(ym));
   const bg = sheet(`<h3>Excel · ${esc(mese)}</h3>
-    <div class="fld"><label>Nome e cognome</label><input class="line" id="xn" value="${esc(S.settings.nome || '')}" placeholder="Nome e cognome" autocomplete="name" maxlength="80"></div>
+    <div class="fld"><label>Nome e cognome</label><input class="line" id="xn" type="text" value="${esc(S.settings.nome || '')}" placeholder="Nome e cognome" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" maxlength="80"></div>
     <p class="hint" style="padding:0 8px" id="xf"></p>
     <div class="row"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" id="xg">${ic('dl')} Esporta Excel</button></div>`);
   const inp = $('#xn', bg), fn = () => `${inp.value.trim().replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()} ${mese}.xlsx`.trim();
   const upd = () => { $('#xf', bg).textContent = 'File: ' + fn(); }; upd(); inp.oninput = upd;
-  setTimeout(() => { inp.focus(); inp.select(); }, 50);
+  focusDopo(inp);
   const go = () => {
     const nome = inp.value.trim(); if (!nome) { toast('Scrivi nome e cognome'); inp.focus(); return; }
     if (nome !== S.settings.nome) { S.settings.nome = nome; S.settings.updated = Date.now(); saveNow(); }
     bg.remove(); shareBlob(fn(), excelMese(ym));
   };
-  $('#xg', bg).onclick = go; inp.onkeydown = e => e.key === 'Enter' && go();
+  $('#xg', bg).onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 async function shareBlob(name, blob){
   // Condivisione solo su telefono/tablet: su computer (Safari per Mac apre il menu Condividi senza salvare) si scarica il file.
@@ -926,9 +926,9 @@ document.addEventListener('click', async e => {
       const bg = sheet(`<h3>Nuova voce orario</h3><div class="row"><input class="line" placeholder="Es. Arrivo stazione, Trucco, Bus…" maxlength="40"></div>
         <label class="chk" style="padding:0 8px"><input type="checkbox" id="cvia"> Viaggio: orario di partenza e di arrivo</label>
         <div class="row" style="margin-top:8px"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" data-ok>Aggiungi</button></div>`);
-      const inp = $('input.line', bg); setTimeout(() => inp.focus(), 50);
+      const inp = $('input.line', bg); focusDopo(inp);
       const ok = () => { const l = inp.value.trim(); if (!l) return; bg.remove(); d.custom.push({id: uid(), l, t:'', t2:'', info:'', via: $('#cvia', bg).checked}); touch(); renderEditKeep(); };
-      $('[data-ok]', bg).onclick = ok; inp.onkeydown = e => e.key === 'Enter' && ok();
+      $('[data-ok]', bg).onclick = ok; inp.onkeydown = e => { if (e.key === 'Enter') ok(); };
       break;
     }
     case 'delc': d.custom = d.custom.filter(c => c.id !== b.dataset.k); touch(); renderEditKeep(); break;
@@ -1083,6 +1083,9 @@ async function shareText(text, title){
 }
 
 /* ================= FOGLI A COMPARSA ================= */
+// Cursore nel campo appena si apre la finestra.
+// Attenzione: un onkeydown che restituisce false blocca le lettere su iPhone (Android lo ignora): usare sempre if (...) {...}
+function focusDopo(el){ if (el) setTimeout(() => el.focus(), 50); }
 function sheet(html){
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   bg.innerHTML = `<div class="sheet">${html}</div>`;
@@ -1111,7 +1114,7 @@ function cerca(){
     const a = e.target.closest('[data-ql],[data-qd]'); if (!a) return;
     bg.remove(); go(a.dataset.ql ? '#/l/' + a.dataset.ql : '#/g/' + a.dataset.qd);
   });
-  setTimeout(() => q.focus(), 50);
+  focusDopo(q);
 }
 function shareSheet(d){
   const msg = messaggio(d), subj = `Orari ${fmtDate(d.data, {day:'numeric', month:'long'})} – ${d.produzione}`;
@@ -1211,7 +1214,7 @@ function pickLavoro(cb, currentId, title, excludeId){
     if (!np.value.trim()) { np.focus(); toast('Inserisci la produzione'); return; }
     const l = newLavoro(np.value, nq.value); saveNow(); bg.remove(); cb(l);
   };
-  if (!list.length) setTimeout(() => np.focus(), 50);
+  if (!list.length) focusDopo(np);
 }
 function lavMore(l){
   const n = lavDays(l.id).length;
@@ -1280,9 +1283,9 @@ function moreSheet(d){
 function ask(title, ph, cb){
   const bg = sheet(`<h3>${esc(title)}</h3><div class="row"><input class="line" placeholder="${esc(ph)}" maxlength="40"></div>
     <div class="row"><button class="btn ghost" data-close>Annulla</button><button class="btn pri" data-ok>Aggiungi</button></div>`);
-  const inp = $('input', bg); setTimeout(() => inp.focus(), 50);
+  const inp = $('input', bg); focusDopo(inp);
   const ok = () => { const v = inp.value.trim(); if (v) { bg.remove(); cb(v); } };
-  $('[data-ok]', bg).onclick = ok; inp.onkeydown = e => e.key === 'Enter' && ok();
+  $('[data-ok]', bg).onclick = ok; inp.onkeydown = e => { if (e.key === 'Enter') ok(); };
 }
 
 /* ================= CLOUD: GOOGLE DRIVE =================
